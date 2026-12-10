@@ -358,6 +358,7 @@ new GLTFLoader().load(
     phonebankTemplate = gltf.scene;
     applyPhonebankModel(pb1);
     applyPhonebankModel(pb2);
+    setupPlugs(gltf);
     // Port asli baru diketahui setelah model ada, jadi kabel dijahit ulang.
     rebuildCables();
   },
@@ -433,44 +434,128 @@ const batHub = box(0.18, 0.05, 0.10, 0xe2e8f0);
 batHub.position.set(-1.56, 0.025, -0.26);
 scene.add(batHub);
 
-// 8. Static Cables (TubeGeometry)
+// 8. Cables (TubeGeometry). Plug LAN PB#1 bisa ditarik, sisanya statis.
 const cableGroup = new THREE.Group();
 scene.add(cableGroup);
 let wired = true;
 let powerOn = true;
+let lanPlugged = true;
 
-function addCable(pts, color, r = 0.006) {
+function makeTube(pts, r) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => (p.isVector3 ? p : new THREE.Vector3(...p))));
-  const segs = Math.max(10, pts.length * 4);
-  const geo = new THREE.TubeGeometry(curve, segs, r, 5, false);
-  cableGroup.add(new THREE.Mesh(geo, mat(color)));
+  return new THREE.TubeGeometry(curve, Math.max(10, pts.length * 4), r, 5, false);
 }
 
-// Titik sambung kabel sekarang ikut node port di model asli, bukan koordinat placeholder.
+const staticCables = [];
+function addCable(pts, color, r = 0.006) {
+  const mesh = new THREE.Mesh(makeTube(pts, r), mat(color));
+  cableGroup.add(mesh);
+  staticCables.push(mesh);
+}
+
+// Titik sambung kabel ikut node port di model asli, bukan koordinat placeholder.
 function portWorld(state, name) {
   const node = state.model ? findNode(state.model, name) : null;
   return node ? node.getWorldPosition(new THREE.Vector3()) : null;
 }
 
-function rebuildCables() {
-  while (cableGroup.children.length) {
-    const m = cableGroup.children.pop();
-    m.geometry.dispose();
+// --- Plug: pose diambil dari klip bawaan model ---
+// Klip plug_in_* menyimpan dua pose: keyframe pertama = tercabut, terakhir = terpasang
+// penuh (jarak tempuh 0,045 m). Model menyimpan pose tercabut, jadi saat load plug
+// harus dipindah ke pose terpasang, kalau tidak semua colokan terlihat melayang.
+const INSERT_SECONDS = 0.25; // sama dengan durasi insert HD (klipnya sendiri 1,25 s)
+const plugs = [];
+let lanPlug = null;
+
+function setupPlugs(gltf) {
+  const specs = [
+    { node: 'cable_lan', port: 'port_lan', clip: 'plug_in_lan' },
+    { node: 'cable_usb3', port: 'port_usb3', clip: 'plug_in_usb3' },
+    { node: 'cable_usbc', port: 'port_usbc', clip: 'plug_in_usbc' },
+  ];
+  for (const owner of [pb1, pb2]) {
+    for (const spec of specs) {
+      const node = owner.model ? findNode(owner.model, spec.node) : null;
+      const clip = gltf.animations.find(c => c.name === spec.clip);
+      if (!node || !clip || !clip.tracks.length) continue;
+      const v = clip.tracks[0].values;
+      const plug = {
+        owner,
+        node,
+        port: spec.port,
+        out: new THREE.Vector3(v[0], v[1], v[2]),
+        ins: new THREE.Vector3(v[v.length - 3], v[v.length - 2], v[v.length - 1]),
+        draggable: owner === pb1 && spec.node === 'cable_lan',
+        t: 1,
+        animFrom: 1,
+        animTo: null,
+        animT: 0,
+      };
+      node.position.copy(plug.ins);
+      plugs.push(plug);
+      if (plug.draggable) lanPlug = plug;
+    }
   }
+  for (const p of plugs) p.node.updateWorldMatrix(true, false);
+}
+
+function setAllPlugs(target) {
+  for (const plug of plugs) {
+    plug.animFrom = plug.t;
+    plug.animTo = target;
+    plug.animT = 0;
+  }
+}
+
+function plugWorldPos(plug) {
+  return plug.node.getWorldPosition(new THREE.Vector3());
+}
+
+function movePlugTo(plug, world) {
+  const parent = plug.node.parent;
+  parent.updateWorldMatrix(true, false);
+  plug.node.position.copy(parent.worldToLocal(world.clone()));
+  plug.node.updateWorldMatrix(true, false);
+  plug.t = 0;
+  plug.animTo = null;
+}
+
+// Kabel LAN PB#1 digambar ulang tiap plug bergerak, jadi mesh-nya persisten
+// dan tidak ikut dihapus saat "Cabut Semua".
+const lanCableMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(0x1e293b));
+cableGroup.add(lanCableMesh);
+let lanCableHot = false;
+const LAN_ROUTE = [
+  [0, 0.055, -0.40], [-0.16, 0.014, -0.34], [-0.36, 0.004, -0.30], [-0.56, 0.004, -0.16],
+  [-0.60, 0.010, 0.04], [-0.50, 0.022, 0.15], [-0.28, 0.032, 0.155],
+];
+
+function buildLanCable() {
+  const end = lanPlug ? plugWorldPos(lanPlug) : (portWorld(pb1, 'port_lan') || new THREE.Vector3(-0.34, 0.04, -0.18));
+  const pts = LAN_ROUTE.map(p => new THREE.Vector3(...p));
+  pts.push(end);
+  lanCableMesh.geometry.dispose();
+  lanCableMesh.geometry = makeTube(pts, 0.007);
+  lanCableMesh.material.color.setHex(lanCableHot ? 0x38bdf8 : 0x1e293b);
+}
+
+function rebuildCables() {
+  for (const m of staticCables) {
+    m.geometry.dispose();
+    cableGroup.remove(m);
+  }
+  staticCables.length = 0;
+  buildLanCable();
   if (!wired) return;
 
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // Port model menghadap +Z (depan), sedangkan sumber kabel ada di belakang.
   // Jadi kabel dibelokkan lewat sisi luar case supaya masuk ke soket, bukan menembus bodi.
   // Tanpa model, koordinat lama dipakai supaya cabut/sambung tetap jalan.
-  const pb1Lan = portWorld(pb1, 'port_lan') || v3(-0.34, 0.04, -0.18);
   const pb1Pow = portWorld(pb1, 'port_power') || v3(-0.34, 0.04, -0.02);
   const pb2Lan = portWorld(pb2, 'port_lan') || v3(0.34, 0.04, -0.18);
   const inFrontOf = (p) => p.clone().add(v3(0, 0, 0.09));
 
-  addCable([v3(0, 0.055, -0.40), v3(-0.16, 0.014, -0.34), v3(-0.36, 0.004, -0.30),
-            v3(-0.56, 0.004, -0.16), v3(-0.60, 0.010, 0.04), v3(-0.50, 0.022, 0.15),
-            v3(-0.28, 0.032, 0.155), inFrontOf(pb1Lan), pb1Lan], 0x1e293b, 0.007);
   addCable([v3(-0.68, 0.025, -0.20), v3(-0.63, 0.010, -0.15), v3(-0.57, 0.006, -0.05),
             v3(-0.56, 0.012, 0.06), v3(-0.47, 0.024, 0.135), v3(-0.26, 0.033, 0.145),
             inFrontOf(pb1Pow), pb1Pow], 0xfacc15, 0.005);
@@ -488,7 +573,8 @@ const pointer = new THREE.Vector2();
 let dirty = true;
 
 function syncStatusUi() {
-  const pb1On = wired && powerOn;
+  const pb1On = wired && powerOn && lanPlugged;
+  // Kabel LAN yang bisa ditarik hanya milik PB#1; PB#2 punya kabelnya sendiri yang statis.
   const pb2On = wired && powerOn;
   document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
   document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
@@ -496,7 +582,7 @@ function syncStatusUi() {
   document.getElementById('dot-bat').className = 'dot ' + (wired && powerOn ? 'ok' : 'off');
   document.getElementById('rack-cnt').textContent = (wired && powerOn) ? '1/5' : '0/5';
   document.getElementById('cable-summary').textContent =
-    `Kabel Power: ${wired ? 'Terpasang' : 'Dicabut'} | LAN: ${wired ? 'Terpasang' : 'Dicabut'}`;
+    `Kabel Power: ${wired ? 'Terpasang' : 'Dicabut'} | LAN: ${lanPlugged ? 'Terpasang' : 'Dicabut'}`;
   document.getElementById('detail-lines').innerHTML =
     `PB#1: ${pb1On ? 'ON' : 'OFF'} | PB#2: ${pb2On ? 'ON' : 'OFF'}<br>` +
     `Rack: ${wired && powerOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
@@ -505,11 +591,89 @@ function syncStatusUi() {
   dirty = true;
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+// --- Slice 2: tarik plug LAN ---
+// Semantik mengikuti HD: klik dalam radius 3,5 cm dari plug melepas colokan,
+// plug ikut kursor di bidang datar, lalu masuk lagi kalau dilepas dekat soket.
+const PLUG_PICK_RADIUS = 0.035;
+const SOCKET_SNAP_RADIUS = 0.07;
+const MIN_DRAG_Y = 0.012;
+const dragPlane = new THREE.Plane();
+const dragPoint = new THREE.Vector3();
+let plugDrag = null;
+
+function updatePointerFromEvent(e) {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+}
+
+function pickDraggablePlug(ray) {
+  let best = null;
+  let bestD = PLUG_PICK_RADIUS;
+  for (const plug of plugs) {
+    if (!plug.draggable) continue;
+    const p = plugWorldPos(plug);
+    const proj = p.clone().sub(ray.origin).dot(ray.direction);
+    if (proj <= 0) continue;
+    const d = ray.origin.clone().addScaledVector(ray.direction, proj).distanceTo(p);
+    if (d < bestD) { best = plug; bestD = d; }
+  }
+  return best;
+}
+
+function beginPlugDrag(plug, e) {
+  dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), plugWorldPos(plug));
+  plugDrag = { plug };
+  plug.animTo = null;
+  plug.t = 0;
+  lanCableHot = true; // kabel yang sedang dipegang ditandai, sama seperti tint seleksi di HD
+  lanPlugged = false; // tercabut begitu ditarik, sama seperti disconnect() di HD
+  controls.enabled = false; // kalau tidak, kamera ikut berputar saat kabel ditarik
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer sudah tidak aktif */ }
+  syncStatusUi();
+}
+
+function movePlugDrag() {
+  if (!plugDrag) return;
+  if (!raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
+  if (dragPoint.y < MIN_DRAG_Y) dragPoint.y = MIN_DRAG_Y;
+  movePlugTo(plugDrag.plug, dragPoint);
+  buildLanCable();
+  dirty = true;
+}
+
+function endPlugDrag(e) {
+  if (!plugDrag) return;
+  const plug = plugDrag.plug;
+  const sock = portWorld(plug.owner, plug.port);
+  // Diukur ulang, bukan pakai cache: klik plug tanpa menggeser juga harus tersambung lagi.
+  const snap = !!sock && plugWorldPos(plug).distanceTo(sock) <= SOCKET_SNAP_RADIUS;
+  plugDrag = null;
+  lanCableHot = false;
+  controls.enabled = true;
+  try { canvas.releasePointerCapture(e.pointerId); } catch { /* belum sempat di-capture */ }
+  if (snap) {
+    plug.animFrom = plug.t;
+    plug.animTo = 1;
+    plug.animT = 0;
+    lanPlugged = true;
+  }
+  syncStatusUi();
+  buildLanCable();
+  dirty = true;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  updatePointerFromEvent(e);
   raycaster.setFromCamera(pointer, camera);
+
+  // Plug dicek lebih dulu: klik di colokan jangan sampai ikut membuka/menutup lid.
+  const grabbed = pickDraggablePlug(raycaster.ray);
+  if (grabbed) {
+    beginPlugDrag(grabbed, e);
+    return;
+  }
+
   // recursive + telusuri induk: model GLB bertingkat, userData tidak selalu di mesh terdalam
   const hits = raycaster.intersectObjects(interactive, true);
   if (hits.length > 0) {
@@ -530,6 +694,15 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 
+canvas.addEventListener('pointermove', (e) => {
+  if (!plugDrag) return;
+  updatePointerFromEvent(e);
+  raycaster.setFromCamera(pointer, camera);
+  movePlugDrag();
+});
+canvas.addEventListener('pointerup', endPlugDrag);
+canvas.addEventListener('pointercancel', endPlugDrag);
+
 controls.addEventListener('change', () => { dirty = true; });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -541,8 +714,8 @@ window.addEventListener('resize', () => {
 document.getElementById('info-toggle').onclick = () => document.getElementById('info-body').classList.toggle('collapsed');
 document.getElementById('status-toggle').onclick = () => document.getElementById('status-body').classList.toggle('collapsed');
 
-document.getElementById('btn-autowire').onclick = () => { wired = true; rebuildCables(); syncStatusUi(); };
-document.getElementById('btn-unplug').onclick = () => { wired = false; rebuildCables(); syncStatusUi(); };
+document.getElementById('btn-autowire').onclick = () => { wired = true; lanPlugged = true; setAllPlugs(1); rebuildCables(); syncStatusUi(); };
+document.getElementById('btn-unplug').onclick = () => { wired = false; lanPlugged = false; setAllPlugs(0); rebuildCables(); syncStatusUi(); };
 document.getElementById('btn-power').onclick = (e) => {
   powerOn = !powerOn;
   e.target.classList.toggle('active', powerOn);
@@ -593,7 +766,25 @@ window.addEventListener('keydown', (e) => {
 syncStatusUi();
 
 // On-demand render loop: zero GPU work when idle!
-function loop() {
+let lastFrame = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  let inserting = false;
+  for (const plug of plugs) {
+    if (plug.animTo === null) continue;
+    plug.animT += dt;
+    const k = Math.min(1, plug.animT / INSERT_SECONDS);
+    const eased = 1 - Math.pow(1 - k, 3); // ease-out kubik, sama seperti insert HD
+    plug.t = plug.animFrom + (plug.animTo - plug.animFrom) * eased;
+    plug.node.position.lerpVectors(plug.out, plug.ins, plug.t);
+    if (k >= 1) plug.animTo = null;
+    inserting = true;
+  }
+  if (inserting) {
+    buildLanCable();
+    dirty = true;
+  }
   if (dirty) {
     dirty = false;
     renderer.render(scene, camera);
