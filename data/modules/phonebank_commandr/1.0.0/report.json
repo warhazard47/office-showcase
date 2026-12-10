@@ -1,0 +1,40 @@
+{
+  "format": "glb",
+  "node_count": 24,
+  "triangle_count": 49940,
+  "texture_count": 5,
+  "unit": "m",
+  "bbox_min": [
+    -1.0,
+    -1.0,
+    -1.0
+  ],
+  "bbox_max": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "node_names": [
+    "device_bezel",
+    "device_body",
+    "device_screen",
+    "device",
+    "cable_lan",
+    "cable_usb3",
+    "cable_usbc",
+    "port_lan",
+    "port_power",
+    "port_usb3",
+    "port_usbc",
+    "socket_lan",
+    "socket_power",
+    "socket_usb3",
+    "socket_usbc",
+    "pelican_case_bottom",
+    "pelican_case_lid_mesh",
+    "pelican_case_lid",
+    "case",
+    "device_wire"
+  ],
+  "issues": []
+}

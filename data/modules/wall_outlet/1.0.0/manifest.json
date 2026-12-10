@@ -1,0 +1,201 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "wall_outlet",
+  "name": "AC Power Hub",
+  "version": "1.0.0",
+  "kind": "utility",
+  "model": null,
+  "unit": "m",
+  "up": "Y",
+  "scale": 1.0,
+  "offset": [
+    0.0,
+    0.055,
+    -0.4
+  ],
+  "ports": [
+    {
+      "id": "ac_out",
+      "node": null,
+      "position": [
+        -0.13066606,
+        0.012000002,
+        0.025999993
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "ac_tactical",
+      "gender": "socket",
+      "role": "source",
+      "insert_depth": 0.02,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "ac_out2",
+      "node": null,
+      "position": [
+        -0.056257203,
+        0.012000002,
+        0.025999993
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "ac_tactical",
+      "gender": "socket",
+      "role": "source",
+      "insert_depth": 0.02,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "ac_asia",
+      "node": null,
+      "position": [
+        0.032,
+        0.008,
+        0.026
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "ac_cf",
+      "gender": "socket",
+      "role": "source",
+      "insert_depth": 0.02,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "lan_hub1",
+      "node": null,
+      "position": [
+        0.1113977,
+        0.029000185,
+        0.025999993
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "rj45",
+      "gender": "socket",
+      "role": "peer",
+      "insert_depth": 0.015,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "lan_hub2",
+      "node": null,
+      "position": [
+        0.15564865,
+        0.029593088,
+        0.025999993
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "rj45",
+      "gender": "socket",
+      "role": "peer",
+      "insert_depth": 0.015,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "dc_in_2",
+      "node": null,
+      "position": [
+        0.13,
+        -0.0022234023,
+        0.026728898
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "dc_barrel",
+      "gender": "socket",
+      "role": "sink",
+      "insert_depth": 0.02,
+      "snap_radius": 0.08,
+      "requires_state": null
+    },
+    {
+      "id": "ac_rack",
+      "node": null,
+      "position": [
+        0.145,
+        0.012,
+        -0.026
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "connector": "ac_cee",
+      "gender": "socket",
+      "role": "source",
+      "insert_depth": 0.02,
+      "snap_radius": 0.1,
+      "requires_state": null
+    },
+    {
+      "id": "lan_rack",
+      "node": null,
+      "position": [
+        0.105,
+        0.008,
+        -0.026
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "connector": "rj45",
+      "gender": "socket",
+      "role": "peer",
+      "insert_depth": 0.015,
+      "snap_radius": 0.1,
+      "requires_state": null
+    }
+  ],
+  "routes": [],
+  "ends": [],
+  "length": null,
+  "radius": null,
+  "surfaces": [],
+  "buttons": [],
+  "parts": [],
+  "behavior": null,
+  "inspect": {
+    "title": "AC Power Hub",
+    "specs": [
+      {
+        "label": "Status",
+        "value": "Always ON"
+      },
+      {
+        "label": "Power",
+        "value": "2x AC Outlet"
+      }
+    ],
+    "parts": []
+  }
+}

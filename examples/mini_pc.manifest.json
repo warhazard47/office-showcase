@@ -1,0 +1,40 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "mini_pc",
+  "name": "Mini PC Industrial Box",
+  "version": "1.0.0",
+  "kind": "module",
+  "model": "models/mini_pc.glb",
+  "unit": "m",
+  "up": "Y",
+  "ports": [
+    { "id": "ac_in", "position": [0.0, 0.035, -0.09], "normal": [0.0, 0.0, -1.0], "connector": "ac_tactical", "gender": "socket", "role": "sink", "insert_depth": 0.02, "snap_radius": 0.08 },
+    { "id": "usb1",  "position": [-0.03, 0.035, 0.09], "normal": [0.0, 0.0, 1.0],  "connector": "usb_a",       "gender": "socket", "role": "host", "insert_depth": 0.02, "snap_radius": 0.08 },
+    { "id": "usb2",  "position": [0.0, 0.035, 0.09],   "normal": [0.0, 0.0, 1.0],  "connector": "usb_a",       "gender": "socket", "role": "host", "insert_depth": 0.02, "snap_radius": 0.08 },
+    { "id": "lan",   "position": [0.03, 0.035, 0.09],  "normal": [0.0, 0.0, 1.0],  "connector": "rj45",        "gender": "socket", "role": "peer", "insert_depth": 0.02, "snap_radius": 0.08 }
+  ],
+  "behavior": {
+    "vars": {},
+    "initial": "off",
+    "states": {
+      "off": {
+        "on": [
+          { "event": "ui.click:power_btn", "when": "port.ac_in.link_up", "do": [ { "goto": "on" } ] }
+        ]
+      },
+      "on": {
+        "on": [
+          { "event": "ui.click:power_btn", "do": [ { "goto": "off" } ] },
+          { "event": "signal.lost:ac_in",  "do": [ { "goto": "off" } ] }
+        ]
+      }
+    }
+  },
+  "inspect": {
+    "title": "Mini PC Box",
+    "specs": [
+      { "label": "Power Input", "value": "Tactical AC" }
+    ]
+  }
+}

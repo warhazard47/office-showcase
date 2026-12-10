@@ -1,0 +1,28 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "wall_outlet",
+  "name": "Multi-Port Power Source Hub",
+  "version": "1.0.0",
+  "kind": "utility",
+  "unit": "m",
+  "up": "Y",
+  "ports": [
+    { "id": "iec_out", "position": [-0.120, 0.04, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "ac_iec", "gender": "socket", "role": "source", "insert_depth": 0.02, "snap_radius": 0.09 },
+    { "id": "ac_out", "position": [-0.040, 0.04, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "ac_tactical", "gender": "socket", "role": "source", "insert_depth": 0.02, "snap_radius": 0.09 },
+    { "id": "c8_out", "position": [0.040, 0.04, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "ac_iec_c8", "gender": "socket", "role": "source", "insert_depth": 0.02, "snap_radius": 0.09 },
+    { "id": "usbc_pd_out", "position": [0.120, 0.04, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "usb_c", "gender": "socket", "role": "source", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "usb_a_hub", "position": [-0.140, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "usb_a", "gender": "socket", "role": "host", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "lan_hub", "position": [-0.085, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "rj45", "gender": "socket", "role": "peer", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "hdmi_hub", "position": [-0.030, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "hdmi", "gender": "socket", "role": "peer", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "dp_hub", "position": [0.025, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "displayport", "gender": "socket", "role": "peer", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "vga_hub", "position": [0.080, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "vga", "gender": "socket", "role": "peer", "insert_depth": 0.015, "snap_radius": 0.09 },
+    { "id": "audio_hub", "position": [0.135, 0.0, 0.05], "normal": [0.0, 0.0, 1.0], "connector": "audio_35mm", "gender": "socket", "role": "peer", "insert_depth": 0.015, "snap_radius": 0.09 }
+  ],
+  "inspect": {
+    "title": "Power Source Hub (AC / DC)",
+    "specs": [
+      { "label": "Status", "value": "Always ON" }
+    ]
+  }
+}

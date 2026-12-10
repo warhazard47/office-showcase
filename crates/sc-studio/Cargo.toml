@@ -1,0 +1,14 @@
+[package]
+name = "sc-studio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+sc-schema = { path = "../sc-schema" }
+sc-core = { path = "../sc-core" }
+sc-assets = { path = "../sc-assets" }
+serde.workspace = true
+serde_json.workspace = true
+eframe = "0.29"
+rfd = "0.15"
+gltf = "1.4"

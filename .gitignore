@@ -1,0 +1,31 @@
+# ============================================================
+# Office-Showcase-Rust
+# ============================================================
+
+# --- Rust / Cargo build artifacts (50 GB, never commit) ---
+/target/
+**/*.rs.bk
+
+# --- Secrets (JANGAN pernah di-commit) ---
+credentials.json
+*.pem
+*.key
+.env
+.env.*
+
+# --- Logs & crash dumps ---
+*.log
+*.dmp
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Model / data lokal sementara ---
+/tmp/
+/scratch/

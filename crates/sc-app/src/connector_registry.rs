@@ -1,0 +1,252 @@
+use bevy::prelude::Color;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorCategory {
+    PowerAc,
+    PowerDc,
+    Network,
+    Data,
+    Video,
+    Audio,
+    Storage,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ConnectorSpec {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub short_label: &'static str,
+    pub category: ConnectorCategory,
+    pub socket_glb: Option<&'static str>,
+    pub plug_glb: Option<&'static str>,
+    pub socket_scale: f32,
+    pub plug_scale: f32,
+    pub cable_radius_m: f32,
+    pub cable_color: [f32; 3],
+    pub indicator_color: [f32; 3],
+}
+
+pub const CONNECTOR_REGISTRY: &[ConnectorSpec] = &[
+    ConnectorSpec {
+        id: "ac_tactical",
+        label: "AC Tactical (Mil-Spec)",
+        short_label: "AC Tact",
+        category: ConnectorCategory::PowerAc,
+        socket_glb: Some("models/socket_mil_circular_4p.glb#Scene0"),
+        plug_glb: Some("models/plug_mil_circular_4p_rightangle.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0080,
+        cable_color: [0.11, 0.13, 0.15],
+        indicator_color: [0.85, 0.55, 0.15],
+    },
+    ConnectorSpec {
+        id: "ac_cf",
+        label: "AC Asia (2-Pin Type C/F)",
+        short_label: "AC Asia",
+        category: ConnectorCategory::PowerAc,
+        socket_glb: Some("models/socket_ac_type_cf.glb#Scene0"),
+        plug_glb: Some("models/plug_ac_adapter.glb#Scene0"),
+        socket_scale: 0.90,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0024,
+        cable_color: [0.10, 0.11, 0.13],
+        indicator_color: [0.90, 0.45, 0.15],
+    },
+    ConnectorSpec {
+        id: "ac_iec",
+        label: "AC IEC C13/C14",
+        short_label: "IEC C13",
+        category: ConnectorCategory::PowerAc,
+        socket_glb: Some("models/socket_iec_c14.glb#Scene0"),
+        plug_glb: Some("models/plug_iec_c13.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0040,
+        cable_color: [0.11, 0.13, 0.15],
+        indicator_color: [0.90, 0.25, 0.15],
+    },
+    ConnectorSpec {
+        id: "ac_iec_c8",
+        label: "AC Figure-8 C7/C8",
+        short_label: "Fig-8 C8",
+        category: ConnectorCategory::PowerAc,
+        socket_glb: Some("models/socket_ac_type_cf.glb#Scene0"),
+        plug_glb: Some("models/plug_ac_type_cf.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0036,
+        cable_color: [0.12, 0.14, 0.17],
+        indicator_color: [0.95, 0.55, 0.18],
+    },
+    ConnectorSpec {
+        id: "ac_cee",
+        label: "AC CEE 16A Blue",
+        short_label: "CEE 16A",
+        category: ConnectorCategory::PowerAc,
+        socket_glb: Some("models/socket_cee_blue_16a.glb#Scene0"),
+        plug_glb: Some("models/plug_cee_blue_16a.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0090,
+        cable_color: [0.10, 0.12, 0.16],
+        indicator_color: [0.15, 0.45, 0.95],
+    },
+    ConnectorSpec {
+        id: "dc_barrel",
+        label: "DC Barrel Adapter",
+        short_label: "DC Power",
+        category: ConnectorCategory::PowerDc,
+        socket_glb: Some("models/socket_dc_barrel.glb#Scene0"),
+        plug_glb: Some("models/plug_dc_barrel.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0024,
+        cable_color: [0.10, 0.11, 0.13],
+        indicator_color: [0.95, 0.72, 0.12],
+    },
+    ConnectorSpec {
+        id: "rj45",
+        label: "Ethernet LAN (RJ45)",
+        short_label: "LAN",
+        category: ConnectorCategory::Network,
+        socket_glb: Some("models/socket_rj45.glb#Scene0"),
+        plug_glb: Some("models/plug_rj45.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0042,
+        cable_color: [0.98, 0.80, 0.12],
+        indicator_color: [0.90, 0.75, 0.15],
+    },
+    ConnectorSpec {
+        id: "usb_c",
+        label: "USB Type-C PD",
+        short_label: "USB-C",
+        category: ConnectorCategory::Data,
+        socket_glb: Some("models/socket_usb_c.glb#Scene0"),
+        plug_glb: Some("models/plug_usb_c.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0021,
+        cable_color: [0.14, 0.18, 0.22],
+        indicator_color: [0.15, 0.80, 0.75],
+    },
+    ConnectorSpec {
+        id: "usb_a",
+        label: "USB Type-A 3.0",
+        short_label: "USB-A",
+        category: ConnectorCategory::Data,
+        socket_glb: Some("models/socket_usb_a.glb#Scene0"),
+        plug_glb: Some("models/plug_usb_a.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0022,
+        cable_color: [0.12, 0.14, 0.18],
+        indicator_color: [0.15, 0.50, 0.95],
+    },
+    ConnectorSpec {
+        id: "hdmi",
+        label: "HDMI",
+        short_label: "HDMI",
+        category: ConnectorCategory::Video,
+        socket_glb: Some("models/socket_hdmi.glb#Scene0"),
+        plug_glb: Some("models/plug_hdmi.glb#Scene0"),
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0035,
+        cable_color: [0.13, 0.14, 0.17],
+        indicator_color: [0.55, 0.30, 0.90],
+    },
+    ConnectorSpec {
+        id: "displayport",
+        label: "DisplayPort (DP)",
+        short_label: "DP",
+        category: ConnectorCategory::Video,
+        socket_glb: None,
+        plug_glb: None,
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0035,
+        cable_color: [0.13, 0.14, 0.17],
+        indicator_color: [0.35, 0.45, 0.95],
+    },
+    ConnectorSpec {
+        id: "vga",
+        label: "VGA (D-Sub)",
+        short_label: "VGA",
+        category: ConnectorCategory::Video,
+        socket_glb: None,
+        plug_glb: None,
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0040,
+        cable_color: [0.14, 0.15, 0.18],
+        indicator_color: [0.20, 0.40, 0.85],
+    },
+    ConnectorSpec {
+        id: "audio_35mm",
+        label: "Audio 3.5mm",
+        short_label: "Audio",
+        category: ConnectorCategory::Audio,
+        socket_glb: Some("models/socket_audio.glb#Scene0"),
+        plug_glb: None,
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0018,
+        cable_color: [0.12, 0.12, 0.14],
+        indicator_color: [0.20, 0.85, 0.45],
+    },
+    ConnectorSpec {
+        id: "sd_card",
+        label: "SD Card",
+        short_label: "SD Card",
+        category: ConnectorCategory::Storage,
+        socket_glb: None,
+        plug_glb: None,
+        socket_scale: 1.0,
+        plug_scale: 1.0,
+        cable_radius_m: 0.0020,
+        cable_color: [0.14, 0.14, 0.16],
+        indicator_color: [0.60, 0.65, 0.72],
+    },
+];
+
+static FALLBACK_SPEC: ConnectorSpec = ConnectorSpec {
+    id: "unknown",
+    label: "Port",
+    short_label: "Port",
+    category: ConnectorCategory::Data,
+    socket_glb: None,
+    plug_glb: None,
+    socket_scale: 1.0,
+    plug_scale: 1.0,
+    cable_radius_m: 0.0025,
+    cable_color: [0.12, 0.14, 0.18],
+    indicator_color: [0.55, 0.60, 0.68],
+};
+
+pub fn lookup_connector(id: &str) -> &'static ConnectorSpec {
+    let key = match id {
+        "ac" => "ac_cf",
+        "dc" => "dc_barrel",
+        other => other,
+    };
+    CONNECTOR_REGISTRY
+        .iter()
+        .find(|s| s.id == key)
+        .unwrap_or(&FALLBACK_SPEC)
+}
+
+impl ConnectorSpec {
+    pub fn cable_bevy_color(&self) -> Color {
+        Color::srgb(self.cable_color[0], self.cable_color[1], self.cable_color[2])
+    }
+
+    pub fn indicator_bevy_color(&self) -> Color {
+        Color::srgb(
+            self.indicator_color[0],
+            self.indicator_color[1],
+            self.indicator_color[2],
+        )
+    }
+}

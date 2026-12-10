@@ -1,0 +1,8 @@
+[package]
+name = "sc-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+sc-schema = { path = "../sc-schema" }
+serde_json.workspace = true

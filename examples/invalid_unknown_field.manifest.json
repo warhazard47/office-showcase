@@ -1,0 +1,8 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "bad_unknown_field",
+  "name": "Bad Module",
+  "version": "1.0.0",
+  "custom_script": "alert('hack')"
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "bad_connector",
+  "name": "Bad Connector Module",
+  "version": "1.0.0",
+  "ports": [
+    { "id": "hdmi", "node": "socket_hdmi", "connector": "hdmi_2_1", "gender": "socket", "role": "sink" }
+  ]
+}

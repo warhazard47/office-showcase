@@ -1,0 +1,257 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "phonebank_commandr",
+  "name": "COMMANDR SIGNA Phonebank",
+  "version": "1.0.0",
+  "kind": "module",
+  "model": "models/phonebank.glb",
+  "unit": "m",
+  "up": "Y",
+  "scale": 1.0,
+  "offset": [
+    -0.6221509,
+    0.0,
+    0.23981902
+  ],
+  "ports": [
+    {
+      "id": "usbc",
+      "node": null,
+      "position": [
+        0.11500001,
+        0.0378,
+        0.11200002
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "usb_c",
+      "gender": "socket",
+      "role": "device",
+      "insert_depth": 0.045,
+      "snap_radius": 0.08,
+      "requires_state": null
+    },
+    {
+      "id": "usb3",
+      "node": null,
+      "position": [
+        0.1334,
+        0.0378,
+        0.11570001
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "usb_a",
+      "gender": "socket",
+      "role": "device",
+      "insert_depth": 0.045,
+      "snap_radius": 0.09,
+      "requires_state": null
+    },
+    {
+      "id": "lan",
+      "node": null,
+      "position": [
+        0.1514,
+        0.0378,
+        0.11950001
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "connector": "rj45",
+      "gender": "socket",
+      "role": "peer",
+      "insert_depth": 0.045,
+      "snap_radius": 0.09,
+      "requires_state": null
+    },
+    {
+      "id": "ac_in",
+      "node": null,
+      "position": [
+        0.12721205,
+        0.052167274,
+        -0.14271683
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "connector": "ac_tactical",
+      "gender": "socket",
+      "role": "sink",
+      "insert_depth": 0.02,
+      "snap_radius": 0.1,
+      "requires_state": null
+    }
+  ],
+  "routes": [],
+  "ends": [],
+  "length": null,
+  "radius": null,
+  "surfaces": [
+    {
+      "id": "main",
+      "node": "device_screen",
+      "layout": "ui_layout.json",
+      "size": null,
+      "background": null
+    }
+  ],
+  "buttons": [
+    {
+      "id": "power_btn",
+      "node": "port_power",
+      "materials": [
+        "Port_ButtonBlack",
+        "Power_Green"
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "kind": "hinge",
+      "id": "lid",
+      "node": "pelican_case_lid",
+      "axis": [1.0, 0.0, 0.0],
+      "min_deg": 92.0,
+      "max_deg": 0.0,
+      "start": 1.0
+    }
+  ],
+  "behavior": {
+    "vars": {
+      "connected": 20,
+      "temp_l": 28.4,
+      "temp_r": 24
+    },
+    "initial": "off",
+    "states": {
+      "off": {
+        "on_enter": [],
+        "on": [
+          {
+            "event": "ui.click:power_btn",
+            "when": "port.ac_in.link_up",
+            "do": [
+              {
+                "goto": "on"
+              }
+            ]
+          }
+        ]
+      },
+      "on": {
+        "on_enter": [
+          {
+            "emissive": "led_green",
+            "value": 8.0,
+            "color": null
+          },
+          {
+            "timer": "temp",
+            "every": 1.5
+          }
+        ],
+        "on": [
+          {
+            "event": "ui.click:connect",
+            "when": "port.lan.link_up && port.usb3.link_up",
+            "do": [
+              {
+                "inc": "connected",
+                "by": null,
+                "max": 99.0
+              }
+            ]
+          },
+          {
+            "event": "ui.click:disconnect",
+            "when": null,
+            "do": [
+              {
+                "set": "connected",
+                "to": 0
+              }
+            ]
+          },
+          {
+            "event": "ui.click:power_on",
+            "when": null,
+            "do": [
+              {
+                "goto": "on"
+              }
+            ]
+          },
+          {
+            "event": "ui.click:power_off",
+            "when": null,
+            "do": [
+              {
+                "goto": "off"
+              }
+            ]
+          },
+          {
+            "event": "ui.click:power_btn",
+            "when": null,
+            "do": [
+              {
+                "goto": "off"
+              }
+            ]
+          },
+          {
+            "event": "signal.lost:ac_in",
+            "when": null,
+            "do": [
+              {
+                "goto": "off"
+              }
+            ]
+          },
+          {
+            "event": "timer:temp",
+            "when": null,
+            "do": [
+              {
+                "random_walk": "temp_l",
+                "step": 0.4,
+                "min": 26.0,
+                "max": 31.0
+              },
+              {
+                "random_walk": "temp_r",
+                "step": 1.0,
+                "min": 22.0,
+                "max": 27.0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "inspect": {
+    "title": "COMMANDR SIGNA",
+    "specs": [
+      {
+        "label": "Display",
+        "value": null
+      }
+    ],
+    "parts": []
+  }
+}

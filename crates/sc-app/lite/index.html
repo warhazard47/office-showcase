@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Office 3D Showcase (Lite) — Phonebank COMMANDR</title>
+<style>
+  :root{
+    --glass: rgba(245,250,255,0.88);
+    --line: rgba(2,132,199,0.32);
+    --ink: #0b3a5b;
+    --ink2: #1e293b;
+    --muted: #5b6b7c;
+    --accent: #0284c7;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --off: #64748b;
+    --chip: #e6f2fb;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#d6e3f0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink2)}
+  #c{display:block;width:100%;height:100%;outline:none}
+
+  .hud-panel{
+    position:fixed;z-index:10;background:var(--glass);
+    border:1px solid var(--line);border-radius:10px;
+    box-shadow:0 8px 24px rgba(11,58,91,0.12);
+    padding:10px 12px;font-size:12px;line-height:1.4;
+  }
+  .hud-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;color:var(--ink);cursor:pointer;user-select:none}
+  .hud-body{margin-top:8px;padding-top:8px;border-top:1px solid rgba(2,132,199,0.18)}
+  .hud-body.collapsed{display:none}
+
+  #info-win{top:10px;left:10px;max-width:290px}
+  #status-win{top:10px;right:10px;max-width:340px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;background:var(--chip);font-size:11px;font-weight:600;color:var(--ink)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--off)}
+  .dot.ok{background:var(--ok)}
+  .dot.warn{background:var(--warn)}
+
+  #dock{
+    position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:10;
+    background:var(--glass);border:1px solid var(--line);border-radius:10px;
+    box-shadow:0 8px 24px rgba(11,58,91,0.14);
+    padding:6px 8px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
+    max-width:96vw;overflow-x:auto;
+  }
+  .btn, select{
+    height:30px;padding:0 10px;border-radius:7px;border:1px solid rgba(2,132,199,0.3);
+    background:#fff;color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .btn:hover{background:var(--chip)}
+  .btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .sep{width:1px;height:20px;background:rgba(2,132,199,0.25);flex:none}
+  .hidden-ui #info-win,.hidden-ui #status-win,.hidden-ui #dock{display:none}
+
+  #guide-modal{
+    position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;
+    padding:20px;background:rgba(11,58,91,0.45);
+  }
+  #guide-modal.open{display:flex}
+  #guide-box{
+    width:min(1000px,95vw);height:min(740px,90vh);background:#f5faff;
+    border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;
+  }
+  #guide-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--chip);font-weight:700;color:var(--ink);font-size:13px}
+  #guide-frame{flex:1;width:100%;border:0;background:#d6e3f0}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/lite/vendor/three.module.min.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<section class="hud-panel" id="info-win">
+  <div class="hud-head" id="info-toggle">
+    <span>Info &amp; Kontrol (Lite)</span>
+    <span>▾</span>
+  </div>
+  <div class="hud-body collapsed" id="info-body">
+    <div id="cable-summary">Kabel Power: Terpasang | LAN: Terpasang</div>
+    <hr style="border:0;border-top:1px solid rgba(2,132,199,0.18);margin:6px 0"/>
+    <div>Putar: Drag Kiri/Kanan · Geser: Shift+Drag · Zoom: Scroll</div>
+    <div>Klik Case/Pintu Rack: Buka/Tutup · H: Sembunyikan UI</div>
+    <div style="margin-top:8px">
+      <button class="btn primary" id="btn-guide" type="button">Buka Panduan Lengkap</button>
+    </div>
+  </div>
+</section>
+
+<section class="hud-panel" id="status-win">
+  <div class="hud-head" id="status-toggle">
+    <span>COMMANDR Status</span>
+    <span id="fps-badge" style="font-size:11px;color:var(--muted)">Lite Three.js</span>
+  </div>
+  <div class="chips">
+    <span class="chip"><span class="dot ok" id="dot-pb1"></span>PB#1</span>
+    <span class="chip"><span class="dot" id="dot-pb2"></span>PB#2</span>
+    <span class="chip"><span class="dot ok" id="dot-lap"></span>Laptop</span>
+    <span class="chip"><span class="dot ok" id="dot-rack"></span>Rack <span id="rack-cnt">1/5</span></span>
+    <span class="chip"><span class="dot ok" id="dot-bat"></span>BatBox</span>
+  </div>
+  <div class="hud-body collapsed" id="status-body">
+    <div id="detail-lines"></div>
+  </div>
+</section>
+
+<nav id="dock" aria-label="Kontrol Showcase">
+  <select id="cam-preset" aria-label="Kamera">
+    <option value="iso">Kamera: Isometric</option>
+    <option value="room">Ruang Kantor</option>
+    <option value="top">Tampak Atas</option>
+    <option value="pb1">Phonebank #1</option>
+    <option value="pb2">Phonebank #2</option>
+    <option value="laptop">ROG Strix G16</option>
+    <option value="modem">Modem &amp; Hub</option>
+    <option value="rack">Rack Server</option>
+    <option value="bat">Battery Box</option>
+  </select>
+  <span class="sep"></span>
+  <button class="btn" id="btn-autowire" type="button">Auto-Wire</button>
+  <button class="btn" id="btn-unplug" type="button">Cabut Semua</button>
+  <button class="btn active" id="btn-power" type="button">Power</button>
+  <button class="btn" id="btn-panduan" type="button">Panduan</button>
+  <button class="btn active" id="btn-hd" type="button" title="Pindah ke versi Bevy WASM HD">Versi: Lite</button>
+</nav>
+
+<div id="guide-modal" aria-modal="true" role="dialog">
+  <div id="guide-box">
+    <div id="guide-head">
+      <span>Panduan Kontrol — Office 3D Showcase</span>
+      <div style="display:flex;gap:8px">
+        <a class="btn" href="/panduan-kontrol.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Buka di Tab Baru</a>
+        <button class="btn primary" id="guide-close" type="button">Tutup (Esc)</button>
+      </div>
+    </div>
+    <iframe id="guide-frame" title="Panduan Kontrol"></iframe>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from '/lite/vendor/OrbitControls.js';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.shadowMap.enabled = false;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xd6e3f0);
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 40);
+camera.position.set(0.85, 1.15, 2.15);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = false;
+controls.target.set(0.42, -0.06, 0.02);
+controls.update();
+
+// Lighting (Lambert-friendly, zero shadows)
+scene.add(new THREE.AmbientLight(0xf2f6ff, 1.15));
+const sun = new THREE.DirectionalLight(0xfffaf0, 1.25);
+sun.position.set(1.8, 3.0, 2.0);
+scene.add(sun);
+
+const mat = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, ...opts });
+const box = (w, h, d, color, opts) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
+
+// 1. Office floor, walls, desks, deskmat, chair
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 8.5), mat(0xc7d2de));
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(0, -0.75, 0.2);
+scene.add(floor);
+
+const backWall = box(10, 2.9, 0.08, 0xe8eef5);
+backWall.position.set(0, 0.7, -2.65);
+scene.add(backWall);
+
+function addDesk(cx, cz, w, d) {
+  const top = box(w, 0.04, d, 0xd8b282);
+  top.position.set(cx, -0.02, cz);
+  scene.add(top);
+  const legGeo = new THREE.BoxGeometry(0.05, 0.71, 0.05);
+  const legMat = mat(0x334155);
+  for (const dx of [-w/2 + 0.08, w/2 - 0.08]) {
+    for (const dz of [-d/2 + 0.08, d/2 - 0.08]) {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(cx + dx, -0.395, cz + dz);
+      scene.add(leg);
+    }
+  }
+}
+addDesk(0.0, 0.0, 1.9, 1.0);     // Main desk
+addDesk(-1.95, 0.03, 1.05, 0.9); // Battery desk
+
+const deskmat = box(1.32, 0.004, 0.72, 0x1e293b);
+deskmat.position.set(0, 0.002, 0.08);
+scene.add(deskmat);
+
+// Chair
+const chairSeat = box(0.46, 0.06, 0.46, 0x334155);
+chairSeat.position.set(0.42, -0.32, 0.88);
+scene.add(chairSeat);
+const chairBack = box(0.44, 0.52, 0.06, 0x334155);
+chairBack.position.set(0.42, -0.02, 1.09);
+scene.add(chairBack);
+
+// 2. Wall Outlet Hub & Modem
+const wallHub = box(0.36, 0.11, 0.05, 0xeef2f6);
+wallHub.position.set(0, 0.055, -0.40);
+scene.add(wallHub);
+
+const modem = box(0.22, 0.05, 0.14, 0x1e293b);
+modem.position.set(-0.68, 0.025, -0.20);
+scene.add(modem);
+
+// 3. Screen canvas texture helper
+function makeLcdTexture(title, count, temp, on) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 160;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = on ? '#071a2b' : '#0b0f14';
+  ctx.fillRect(0, 0, 256, 160);
+  if (on) {
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, 4, 248, 152);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(title, 16, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 42px monospace';
+    ctx.fillText(String(count), 16, 92);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '16px monospace';
+    ctx.fillText(`${temp.toFixed(1)} C`, 16, 134);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  return { tex, cv, ctx };
+}
+
+// 4. Phonebanks (#1 & #2)
+const interactive = [];
+function createPhonebank(x, z, label, on) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const base = box(0.34, 0.08, 0.25, 0x334155);
+  base.position.y = 0.04;
+  g.add(base);
+
+  const lcd = makeLcdTexture(label, on ? 20 : 0, 28.4, on);
+  const scr = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.11, 0.08),
+    new THREE.MeshBasicMaterial({ map: lcd.tex })
+  );
+  scr.rotation.x = -Math.PI / 2;
+  scr.position.set(0, 0.082, 0.01);
+  g.add(scr);
+
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.08, -0.12);
+  const lid = box(0.34, 0.03, 0.25, 0x1e293b);
+  lid.position.set(0, 0.015, 0.12);
+  lidPivot.add(lid);
+  lidPivot.rotation.x = -1.45;
+  g.add(lidPivot);
+
+  scene.add(g);
+  const state = { type: 'pb', label, g, lidPivot, open: true, on, lcd };
+  lid.userData = state;
+  base.userData = state;
+  interactive.push(lid, base);
+  return state;
+}
+const pb1 = createPhonebank(-0.34, -0.08, 'PB#1', true);
+const pb2 = createPhonebank(0.34, -0.08, 'PB#2', false);
+
+// 5. ROG Strix G16 Laptop
+const laptop = new THREE.Group();
+laptop.position.set(0, 0, 0.32);
+const lapBase = box(0.35, 0.018, 0.24, 0x1e293b);
+lapBase.position.y = 0.009;
+laptop.add(lapBase);
+const lapLid = box(0.35, 0.22, 0.01, 0x0f172a);
+lapLid.position.set(0, 0.12, -0.11);
+lapLid.rotation.x = -0.18;
+laptop.add(lapLid);
+const lapScr = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.32, 0.19),
+  new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
+);
+lapScr.position.set(0, 0.12, -0.103);
+lapScr.rotation.x = -0.18;
+laptop.add(lapScr);
+scene.add(laptop);
+
+// 6. Rack Server Single (5 trays + glass door)
+const rackGroup = new THREE.Group();
+rackGroup.position.set(1.50, -0.75, -0.05);
+const rackBody = box(0.58, 1.32, 0.68, 0x334155);
+rackBody.position.y = 0.66;
+rackGroup.add(rackBody);
+
+const rackDoorPivot = new THREE.Group();
+rackDoorPivot.position.set(-0.29, 0.66, 0.345);
+const rackDoor = new THREE.Mesh(
+  new THREE.BoxGeometry(0.58, 1.28, 0.02),
+  mat(0x94a3b8, { transparent: true, opacity: 0.35 })
+);
+rackDoor.position.x = 0.29;
+rackDoorPivot.add(rackDoor);
+rackGroup.add(rackDoorPivot);
+
+const rackLcd = makeLcdTexture('D5', 20, 28.4, true);
+for (let i = 0; i < 5; i++) {
+  const y = 0.14 + i * 0.22;
+  const tray = box(0.48, 0.14, 0.56, i === 4 ? 0x1e293b : 0x475569);
+  tray.position.set(0, y, 0.02);
+  rackGroup.add(tray);
+  if (i === 4) {
+    const scr = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 0.06),
+      new THREE.MeshBasicMaterial({ map: rackLcd.tex })
+    );
+    scr.position.set(-0.10, y, 0.305);
+    rackGroup.add(scr);
+  }
+}
+scene.add(rackGroup);
+const rackState = { type: 'rack', open: false, doorPivot: rackDoorPivot };
+rackDoor.userData = rackState;
+interactive.push(rackDoor);
+
+// 7. Battery Box + Hub
+const batBox = box(0.31, 0.24, 0.41, 0x334155);
+batBox.position.set(-2.06, 0.12, 0.08);
+scene.add(batBox);
+const batLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+batLed.position.set(-2.06, 0.18, 0.29);
+scene.add(batLed);
+
+const batHub = box(0.18, 0.05, 0.10, 0xe2e8f0);
+batHub.position.set(-1.56, 0.025, -0.26);
+scene.add(batHub);
+
+// 8. Static Cables (TubeGeometry)
+const cableGroup = new THREE.Group();
+scene.add(cableGroup);
+let wired = true;
+let powerOn = true;
+
+function addCable(pts, color, r = 0.006) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+  const geo = new THREE.TubeGeometry(curve, 10, r, 5, false);
+  cableGroup.add(new THREE.Mesh(geo, mat(color)));
+}
+
+function rebuildCables() {
+  while (cableGroup.children.length) {
+    const m = cableGroup.children.pop();
+    m.geometry.dispose();
+  }
+  if (!wired) return;
+  addCable([[0, 0.06, -0.37], [-0.18, 0.01, -0.22], [-0.34, 0.04, -0.18]], 0x1e293b, 0.007);
+  addCable([[-0.68, 0.02, -0.13], [-0.52, 0.01, -0.02], [-0.34, 0.04, -0.02]], 0xfacc15, 0.005);
+  addCable([[0.05, 0.06, -0.37], [0.22, 0.01, -0.22], [0.34, 0.04, -0.18]], 0x1e293b, 0.007);
+  addCable([[-1.56, 0.02, -0.21], [-1.80, 0.02, -0.05], [-2.00, 0.10, 0.08]], 0x1e293b, 0.007);
+  addCable([[0.10, 0.05, -0.38], [0.75, -0.68, -0.65], [1.40, -0.50, -0.35]], 0xfacc15, 0.005);
+}
+rebuildCables();
+
+// 9. UI & Interaction
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let dirty = true;
+
+function syncStatusUi() {
+  const pb1On = wired && powerOn;
+  const pb2On = wired && powerOn;
+  document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
+  document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
+  document.getElementById('dot-rack').className = 'dot ' + (wired && powerOn ? 'ok' : 'off');
+  document.getElementById('dot-bat').className = 'dot ' + (wired && powerOn ? 'ok' : 'off');
+  document.getElementById('rack-cnt').textContent = (wired && powerOn) ? '1/5' : '0/5';
+  document.getElementById('cable-summary').textContent =
+    `Kabel Power: ${wired ? 'Terpasang' : 'Dicabut'} | LAN: ${wired ? 'Terpasang' : 'Dicabut'}`;
+  document.getElementById('detail-lines').innerHTML =
+    `PB#1: ${pb1On ? 'ON' : 'OFF'} | PB#2: ${pb2On ? 'ON' : 'OFF'}<br>` +
+    `Rack: ${wired && powerOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
+    `BatBox: ${wired && powerOn ? 'AC ON' : 'OFF'}`;
+  batLed.material.color.setHex(wired && powerOn ? 0xef4444 : 0x450a0a);
+  dirty = true;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(interactive, false);
+  if (hits.length > 0) {
+    const st = hits[0].object.userData;
+    if (st.type === 'pb') {
+      st.open = !st.open;
+      st.lidPivot.rotation.x = st.open ? -1.45 : 0;
+      dirty = true;
+    } else if (st.type === 'rack') {
+      st.open = !st.open;
+      st.doorPivot.rotation.y = st.open ? -1.55 : 0;
+      syncStatusUi();
+    }
+  }
+});
+
+controls.addEventListener('change', () => { dirty = true; });
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  dirty = true;
+});
+
+document.getElementById('info-toggle').onclick = () => document.getElementById('info-body').classList.toggle('collapsed');
+document.getElementById('status-toggle').onclick = () => document.getElementById('status-body').classList.toggle('collapsed');
+
+document.getElementById('btn-autowire').onclick = () => { wired = true; rebuildCables(); syncStatusUi(); };
+document.getElementById('btn-unplug').onclick = () => { wired = false; rebuildCables(); syncStatusUi(); };
+document.getElementById('btn-power').onclick = (e) => {
+  powerOn = !powerOn;
+  e.target.classList.toggle('active', powerOn);
+  syncStatusUi();
+};
+document.getElementById('btn-hd').onclick = () => {
+  const u = new URL(location.href);
+  u.searchParams.set('mode', 'hd');
+  location.replace(u.toString());
+};
+
+const presets = {
+  iso:    [[0.85, 1.15, 2.15], [0.42, -0.06, 0.02]],
+  room:   [[1.55, 1.25, 2.65], [0.45, -0.05, 0.02]],
+  top:    [[0.0,  1.50, 0.01], [0.0,  0.05, -0.02]],
+  pb1:    [[-0.28, 0.42, 0.25], [-0.34, 0.08, -0.08]],
+  pb2:    [[0.28,  0.42, 0.25], [0.34,  0.08, -0.08]],
+  laptop: [[0.0,   0.35, 0.72], [0.0,   0.11, 0.30]],
+  modem:  [[0.05,  0.45, 0.28], [-0.06, 0.06, -0.34]],
+  rack:   [[2.10,  0.30, 1.45], [1.58, -0.15, -0.05]],
+  bat:    [[-1.45, 0.38, 0.85], [-1.88, 0.16, 0.08]],
+};
+document.getElementById('cam-preset').onchange = (e) => {
+  const p = presets[e.target.value];
+  if (!p) return;
+  camera.position.set(...p[0]);
+  controls.target.set(...p[1]);
+  controls.update();
+  dirty = true;
+};
+
+// Panduan modal & H key
+const modal = document.getElementById('guide-modal');
+const frame = document.getElementById('guide-frame');
+const openGuide = () => {
+  if (!frame.getAttribute('src')) frame.setAttribute('src', '/panduan-kontrol.html');
+  modal.classList.add('open');
+};
+document.getElementById('btn-guide').onclick = openGuide;
+document.getElementById('btn-panduan').onclick = openGuide;
+document.getElementById('guide-close').onclick = () => modal.classList.remove('open');
+modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') modal.classList.remove('open');
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hidden-ui');
+});
+
+syncStatusUi();
+
+// On-demand render loop: zero GPU work when idle!
+function loop() {
+  if (dirty) {
+    dirty = false;
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

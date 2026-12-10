@@ -1,0 +1,81 @@
+{
+  "texture": {
+    "width": 960,
+    "height": 405,
+    "origin": "top-left"
+  },
+  "buttons": {
+    "connect": {
+      "x": 478,
+      "y": 72,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    },
+    "disconnect": {
+      "x": 712,
+      "y": 72,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    },
+    "power_on": {
+      "x": 478,
+      "y": 184,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    },
+    "power_off": {
+      "x": 712,
+      "y": 184,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    },
+    "wake": {
+      "x": 478,
+      "y": 296,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    },
+    "display_off": {
+      "x": 712,
+      "y": 296,
+      "w": 216,
+      "h": 92,
+      "enabled": true
+    }
+  },
+  "text": {
+    "count": {
+      "cx": 238,
+      "cy": 214,
+      "font_px": 52,
+      "weight": 700,
+      "align": "center",
+      "initial": "20"
+    },
+    "temp_left": {
+      "x": 120,
+      "cy": 350,
+      "font_px": 32,
+      "weight": 700,
+      "align": "left",
+      "initial": "28.4"
+    },
+    "temp_right": {
+      "x": 295,
+      "cy": 350,
+      "font_px": 32,
+      "weight": 700,
+      "align": "left",
+      "initial": "24\u00b0C"
+    }
+  },
+  "color": {
+    "text": "#FFFFFF",
+    "glow": "#5CC8FF"
+  }
+}

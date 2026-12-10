@@ -1,0 +1,7 @@
+{
+  "algorithm": "HMAC-SHA256",
+  "catalog_version": "2026.11",
+  "manifest_sha256": "cc5aa232e3278a55a2a7b7fdacec2d0405694535781c9319e9e906d80aa52d19",
+  "model_sha256": "7e448c0d70756cdb38edb2aac3547f8eaeb8cec1aeff4d3f98d0cc26c621d68f",
+  "hmac_sha256": "541038d8ae5c3bf5d6a5e1a8e777a170731c7987a14b7334661904ddd3ce25ae"
+}

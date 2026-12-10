@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SceneDef",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "schema"
+  ],
+  "properties": {
+    "connections": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SceneConnection"
+      }
+    },
+    "id": {
+      "type": "string"
+    },
+    "instances": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SceneInstance"
+      }
+    },
+    "name": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "SceneConnection": {
+      "type": "object",
+      "required": [
+        "from_instance",
+        "from_port",
+        "to_instance",
+        "to_port"
+      ],
+      "properties": {
+        "from_instance": {
+          "type": "string"
+        },
+        "from_port": {
+          "type": "string"
+        },
+        "to_instance": {
+          "type": "string"
+        },
+        "to_port": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SceneInstance": {
+      "type": "object",
+      "required": [
+        "instance_id",
+        "module_id"
+      ],
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "module_id": {
+          "type": "string"
+        },
+        "position": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "rotation_euler": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

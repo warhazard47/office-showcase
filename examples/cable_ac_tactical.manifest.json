@@ -1,0 +1,16 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "cable_ac_tactical",
+  "name": "Tactical AC Power Cable",
+  "version": "1.0.0",
+  "kind": "cable",
+  "unit": "m",
+  "up": "Y",
+  "length": 0.8,
+  "radius": 0.005,
+  "ends": [
+    { "id": "end_a", "connector": "ac_tactical", "gender": "plug", "insert_depth": 0.02 },
+    { "id": "end_b", "connector": "ac_tactical", "gender": "plug", "insert_depth": 0.02 }
+  ]
+}

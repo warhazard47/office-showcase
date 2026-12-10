@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0284c7" />
+<title>Panduan Kontrol — Office 3D Showcase</title>
+<style>
+  :root{
+    --bg:#d6e3f0; --ink:#0b3a5b; --ink-2:#1e293b; --muted:#5b6b7c;
+    --accent:#0284c7; --glass:rgba(245,250,255,.85); --line:rgba(2,132,199,.35);
+    --blue:#0284c7; --orange:#f59e0b; --green:#16a34a; --purple:#7c3aed;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;padding:20px 16px 40px;color:var(--ink-2);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    background-color:var(--bg);
+    background-image:
+      linear-gradient(rgba(2,132,199,.08) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(2,132,199,.08) 1px,transparent 1px);
+    background-size:32px 32px;
+  }
+  .wrap{max-width:980px;margin:0 auto}
+  header h1{margin:0;font:600 20px var(--mono);color:var(--ink)}
+  header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+
+  h2{margin:28px 0 10px;font:600 14px var(--mono);letter-spacing:.5px;color:var(--ink);text-transform:uppercase}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .card{
+    background:var(--glass);border:1px solid var(--line);border-radius:12px;
+    padding:14px;display:flex;gap:14px;align-items:center;
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  }
+  .card .vis{display:flex;align-items:center;gap:6px;flex:none}
+  .card h3{margin:0 0 4px;font-size:15px;color:var(--ink)}
+  .card p{margin:0;font-size:13.5px;line-height:1.45}
+  .card.col{display:block}
+  .card.col h3{margin-bottom:10px;font:600 14px var(--mono)}
+
+  /* mouse */
+  .mouse{width:72px;height:auto;flex:none}
+  .mouse .outline{fill:none;stroke:#46607a;stroke-width:2.4}
+  .mouse .line{stroke:#46607a;stroke-width:1.6;fill:none}
+  .mouse .body{fill:#f4f8fc}
+  .mouse .btn{fill:#f4f8fc}
+  .mouse .btn.on{fill:var(--c,var(--blue))}
+  .mouse .wheel{fill:#fff;stroke:#46607a;stroke-width:1.6}
+  .mouse .wheel.on{fill:var(--c,var(--blue));stroke:#46607a}
+  .mouse .chev{fill:none;stroke:var(--c,var(--blue));stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+  .mouse .dbl{font:700 17px var(--mono);fill:var(--c,var(--blue))}
+  .mouse.sm{width:34px}
+
+  .icon{width:40px;height:40px;stroke:var(--c);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .icon text{fill:var(--c);stroke:none;font:700 17px var(--mono)}
+  .anim-rot{animation:rot 3s linear infinite;transform-origin:center}
+  .anim-pan{animation:pan 2s ease-in-out infinite}
+  .anim-zoom{animation:zoom 2s ease-in-out infinite;transform-origin:center}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  @keyframes pan{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
+  @keyframes zoom{0%,100%{transform:scale(.9)}50%{transform:scale(1.08)}}
+
+  /* tombol mouse legenda */
+  .legend{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .legend .mouse{width:92px}
+  .legend ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+
+  /* baris perangkat */
+  .rows{display:grid;gap:9px}
+  .row{display:flex;align-items:center;gap:10px;font-size:13.5px;line-height:1.35}
+  .row .arrow{color:var(--muted)}
+  .tgt{display:inline-block;padding:1px 8px;border-radius:99px;background:#e6f2fb;font-weight:600;color:var(--ink)}
+  .rows.sub{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+  .note{margin:0 0 6px;font:600 12px var(--mono);color:var(--muted)}
+
+  /* keyboard */
+  .key{
+    display:inline-block;min-width:44px;padding:5px 12px;text-align:center;
+    background:#fff;border:1px solid #9db4c9;border-bottom-width:4px;border-radius:8px;
+    font:600 14px var(--mono);color:var(--ink);
+  }
+  .kb{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+
+  .tip{
+    margin-top:22px;padding:12px 14px;border-radius:10px;
+    background:#e6f2fb;border:1px solid var(--line);font-size:14px;
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  @media print{body{background:#fff}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Panduan Kontrol</h1>
+    <p>Office 3D Showcase — Phonebank COMMANDR. Bagian mouse yang berwarna = tombol yang dipakai.</p>
+  </header>
+
+  <h2>Kenali tombol mouse</h2>
+  <div class="card col">
+    <div class="legend">
+      <div id="legendMouse"></div>
+      <ul>
+        <li><span class="dot" style="background:var(--blue)"></span><b>Klik kiri</b> — memilih / menekan / membuka</li>
+        <li><span class="dot" style="background:var(--green)"></span><b>Roda (klik tengah)</b> — menggeser pandangan</li>
+        <li><span class="dot" style="background:var(--orange)"></span><b>Klik kanan</b> — memutar pandangan</li>
+        <li><span class="dot" style="background:var(--purple)"></span><b>Putar roda</b> — dekat / jauh</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>1 · Menggerakkan pandangan</h2>
+  <div class="grid" id="camera"></div>
+
+  <h2>2 · Kabel</h2>
+  <div class="grid">
+    <article class="card" style="--c:var(--blue)">
+      <div class="vis" id="cableVis"></div>
+      <div>
+        <h3>Cabut &amp; colok kabel</h3>
+        <p><b>Tahan klik kiri</b> pada ujung kabel, <b>tarik</b> ke lubang tujuan, lalu <b>lepas</b> untuk mencolokkan.</p>
+      </div>
+    </article>
+  </div>
+
+  <h2>3 · Perangkat</h2>
+  <div class="grid" id="devices"></div>
+
+  <h2>4 · Keyboard</h2>
+  <div class="grid">
+    <article class="card col">
+      <div class="rows">
+        <div class="kb"><span class="key">Esc</span> Kembali dari tampilan layar jarak dekat</div>
+        <div class="kb"><span class="key">Home</span> Kembalikan kamera ke posisi awal</div>
+        <div class="kb"><span class="key">H</span> Sembunyikan / tampilkan semua panel</div>
+      </div>
+    </article>
+  </div>
+
+  <div class="tip">💡 Tersesat? Tekan <span class="key" style="min-width:0;padding:2px 8px">Home</span> — kamera kembali ke posisi awal.</div>
+</div>
+
+<script>
+  // ---------- ikon mouse ----------
+  const BODY = 'M12 40C12 18 26 6 40 6S68 18 68 40V70C68 94 56 106 40 106S12 94 12 70Z';
+  let uid = 0;
+  // opts: l (kiri), r (kanan), m (roda), scroll (tampilkan panah), dbl (tampilkan "2×"), color, cls
+  function mouse(o = {}){
+    const id = 'mc' + (uid++);
+    const style = o.color ? ` style="--c:${o.color}"` : '';
+    const chev = o.scroll
+      ? '<path class="chev" d="M92 24l6-6 6 6"/><path class="chev" d="M92 38l6 6 6-6"/>' : '';
+    const dbl = o.dbl ? '<text class="dbl" x="88" y="34">2×</text>' : '';
+    return `<svg class="mouse ${o.cls || ''}" viewBox="0 0 110 112"${style} aria-hidden="true">
+      <defs><clipPath id="${id}"><path d="${BODY}"/></clipPath></defs>
+      <g transform="translate(4,0)">
+        <g clip-path="url(#${id})">
+          <rect class="body" x="0" y="0" width="80" height="112"/>
+          <rect class="btn ${o.l ? 'on' : ''}" x="0" y="0" width="40" height="50"/>
+          <rect class="btn ${o.r ? 'on' : ''}" x="40" y="0" width="40" height="50"/>
+        </g>
+        <path class="outline" d="${BODY}"/>
+        <path class="line" d="M40 6V50M12 50H68"/>
+        <rect class="wheel ${o.m ? 'on' : ''}" x="34" y="15" width="12" height="24" rx="6"/>
+      </g>${chev}${dbl}
+    </svg>`;
+  }
+
+  // ---------- ikon aksi ----------
+  const ICONS = {
+    rotate: '<svg class="icon" viewBox="0 0 32 32"><g class="anim-rot"><path d="M26 16a10 10 0 1 1-3.2-7.3"/><path d="M24 3v6h-6"/></g></svg>',
+    pan:    '<svg class="icon" viewBox="0 0 32 32"><g class="anim-pan"><path d="M16 3v26M3 16h26"/><path d="M12 7l4-4 4 4M12 25l4 4 4-4M7 12l-4 4 4 4M25 12l4 4-4 4"/></g></svg>',
+    zoom:   '<svg class="icon" viewBox="0 0 32 32"><g class="anim-zoom"><circle cx="13" cy="13" r="9"/><path d="M20 20l9 9M9 13h8M13 9v8"/></g></svg>',
+    dbl:    '<svg class="icon" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="5"/></svg>'
+  };
+
+  const BLUE = 'var(--blue)', ORANGE = 'var(--orange)', GREEN = 'var(--green)', PURPLE = 'var(--purple)';
+
+  // ---------- legenda ----------
+  document.getElementById('legendMouse').innerHTML = mouse({l:1, r:1, m:1, color:'#9db4c9'})
+    .replace('class="btn on"', 'class="btn on" style="fill:#cfe6f7"');
+
+  // ---------- kamera ----------
+  const camera = [
+    {c:ORANGE, mo:{r:1},            icon:'rotate', t:'Putar pandangan',
+     d:'<b>Tahan klik kanan</b>, lalu geser mouse.'},
+    {c:GREEN,  mo:{m:1},            icon:'pan',    t:'Geser pandangan',
+     d:'<b>Tahan roda mouse</b> (klik tengah), lalu geser.<br>Tidak ada klik tengah? Tahan <span class="key" style="min-width:0;padding:1px 7px">Shift</span> + <b>klik kanan</b>.'},
+    {c:PURPLE, mo:{m:1, scroll:1},  icon:'zoom',   t:'Dekat / jauh',
+     d:'<b>Putar roda mouse</b>. Zoom mengarah ke tempat kursor berada.'},
+    {c:BLUE,   mo:{l:1, dbl:1},     icon:'dbl',    t:'Lihat benda dari dekat',
+     d:'<b>Klik kiri 2 kali</b> pada benda yang ingin dilihat.'}
+  ];
+  document.getElementById('camera').innerHTML = camera.map(x => `
+    <article class="card" style="--c:${x.c}">
+      <div class="vis">${mouse({...x.mo, color:x.c})}${ICONS[x.icon]}</div>
+      <div><h3>${x.t}</h3><p>${x.d}</p></div>
+    </article>`).join('');
+
+  // ---------- kabel ----------
+  document.getElementById('cableVis').innerHTML = mouse({l:1, color:BLUE}) + `
+    <svg viewBox="0 0 150 70" width="130" aria-hidden="true">
+      <rect x="4" y="22" width="26" height="26" rx="5" fill="#0b3a5b"/>
+      <rect x="30" y="30" width="12" height="10" fill="#46607a"/>
+      <path d="M42 35C70 35 70 12 98 12" fill="none" stroke="#facc15" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 8"/>
+      <path d="M98 12C110 12 112 35 124 35" fill="none" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+      <rect x="124" y="22" width="22" height="26" rx="4" fill="#e6f2fb" stroke="#46607a" stroke-width="2"/>
+      <rect x="130" y="31" width="10" height="8" rx="1" fill="#0b3a5b"/>
+      <path d="M64 58l22-4" stroke="#0284c7" stroke-width="3" stroke-linecap="round"/>
+      <path d="M80 49l7 5-8 3" fill="none" stroke="#0284c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+
+  // ---------- perangkat ----------
+  const L = () => mouse({l:1, color:BLUE, cls:'sm'});
+  const row = (target, result) =>
+    `<div class="row">${L()}<div>Klik <span class="tgt">${target}</span> <span class="arrow">→</span> ${result}</div></div>`;
+
+  const devices = [
+    {t:'📱 Phonebank (kotak hitam)', rows:[
+      row('tutup case', 'buka / tutup (boleh ditahan &amp; digeser)'),
+      row('layar', 'lihat dari dekat. Klik lagi untuk menekan tombol di layar'),
+      row('tombol power', 'nyalakan / matikan')
+    ]},
+    {t:'💻 Laptop ROG Strix G16', rows:[
+      row('tombol power', 'nyalakan / matikan')
+    ]},
+    {t:'🗄️ Rak server', rows:[
+      row('pintu kaca / pintu belakang', 'buka / tutup (boleh ditahan &amp; digeser)')
+    ], sub:{note:'Setelah pintu kaca terbuka:', rows:[
+      row('layar kecil (D1–D5)', 'lihat dari dekat. Klik lagi untuk memakainya'),
+      row('tombol power kuning', 'nyalakan / matikan unit'),
+      `<div class="row">${mouse({l:1, color:BLUE, cls:'sm'})}<div><b>Tahan</b> klik kiri pada <span class="tgt">badan unit</span> lalu <b>tarik</b> <span class="arrow">→</span> unit keluar. Dorong untuk memasukkan lagi</div></div>`
+    ]}}
+  ];
+  document.getElementById('devices').innerHTML = devices.map(d => `
+    <article class="card col">
+      <h3>${d.t}</h3>
+      <div class="rows">${d.rows.join('')}</div>
+      ${d.sub ? `<div class="rows sub"><p class="note">${d.sub.note}</p>${d.sub.rows.join('')}</div>` : ''}
+    </article>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+{
+  "schema": "sc.module/1",
+  "catalog": "2026.11",
+  "id": "phonebank_commandr",
+  "name": "COMMANDR SIGNA Phonebank",
+  "version": "1.0.0",
+  "kind": "module",
+  "model": "model.glb",
+  "unit": "m",
+  "up": "Y",
+  "ports": [
+    { "id": "usbc",  "node": "socket_usbc", "connector": "usb_c",       "gender": "socket", "role": "device", "insert_depth": 0.045 },
+    { "id": "usb3",  "node": "socket_usb3", "connector": "usb_a",       "gender": "socket", "role": "device", "insert_depth": 0.045 },
+    { "id": "lan",   "node": "socket_lan",  "connector": "rj45",        "gender": "socket", "role": "peer",   "insert_depth": 0.045 },
+    { "id": "ac_in", "node": "socket_ac",   "connector": "ac_tactical", "gender": "socket", "role": "sink" }
+  ],
+  "surfaces": [
+    { "id": "main", "node": "device_screen", "layout": "ui_layout.json" }
+  ],
+  "buttons": [
+    { "id": "power_btn", "node": "port_power", "materials": ["Port_ButtonBlack", "Power_Green"] }
+  ],
+  "behavior": {
+    "vars": { "connected": 20, "temp_l": 28.4, "temp_r": 24 },
+    "initial": "off",
+    "states": {
+      "off": {
+        "on": [
+          { "event": "ui.click:power_btn", "when": "port.ac_in.link_up", "do": [ { "goto": "on" } ] }
+        ]
+      },
+      "on": {
+        "on_enter": [
+          { "emissive": "led_green", "value": 8 },
+          { "timer": "temp", "every": 1.5 }
+        ],
+        "on": [
+          { "event": "ui.click:connect",    "when": "port.lan.link_up && port.usb3.link_up", "do": [ { "inc": "connected", "max": 99 } ] },
+          { "event": "ui.click:disconnect", "do": [ { "set": "connected", "to": 0 } ] },
+          { "event": "ui.click:power_on",   "do": [ { "goto": "on" } ] },
+          { "event": "ui.click:power_off",  "do": [ { "goto": "off" } ] },
+          { "event": "ui.click:power_btn",  "do": [ { "goto": "off" } ] },
+          { "event": "signal.lost:ac_in",   "do": [ { "goto": "off" } ] },
+          { "event": "timer:temp", "do": [
+            { "random_walk": "temp_l", "step": 0.4, "min": 26, "max": 31 },
+            { "random_walk": "temp_r", "step": 1,   "min": 22, "max": 27 }
+          ] }
+        ]
+      }
+    }
+  },
+  "inspect": {
+    "title": "COMMANDR SIGNA",
+    "specs": [
+      { "label": "Display", "value": null }
+    ]
+  }
+}

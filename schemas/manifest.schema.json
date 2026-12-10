@@ -1,0 +1,741 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ModuleManifest",
+  "type": "object",
+  "required": [
+    "catalog",
+    "id",
+    "name",
+    "schema",
+    "version"
+  ],
+  "properties": {
+    "behavior": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/BehaviorDef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "buttons": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ButtonDef"
+      }
+    },
+    "catalog": {
+      "type": "string"
+    },
+    "ends": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/CableEndDef"
+      }
+    },
+    "id": {
+      "type": "string"
+    },
+    "inspect": {
+      "default": null,
+      "anyOf": [
+        {
+          "$ref": "#/definitions/InspectDef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "default": "module",
+      "allOf": [
+        {
+          "$ref": "#/definitions/ModuleKind"
+        }
+      ]
+    },
+    "length": {
+      "default": null,
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "float"
+    },
+    "model": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "parts": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PartDef"
+      }
+    },
+    "ports": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PortDef"
+      }
+    },
+    "radius": {
+      "default": null,
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "float"
+    },
+    "routes": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RouteDef"
+      }
+    },
+    "schema": {
+      "type": "string"
+    },
+    "surfaces": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SurfaceDef"
+      }
+    },
+    "unit": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "up": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "ActionDef": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/GotoAction"
+        },
+        {
+          "$ref": "#/definitions/SetAction"
+        },
+        {
+          "$ref": "#/definitions/IncAction"
+        },
+        {
+          "$ref": "#/definitions/RandomWalkAction"
+        },
+        {
+          "$ref": "#/definitions/TimerAction"
+        },
+        {
+          "$ref": "#/definitions/EmissiveAction"
+        },
+        {
+          "$ref": "#/definitions/MaterialDimAction"
+        },
+        {
+          "$ref": "#/definitions/PlayAnimAction"
+        },
+        {
+          "$ref": "#/definitions/ShowPanelAction"
+        },
+        {
+          "$ref": "#/definitions/DrawAction"
+        }
+      ]
+    },
+    "BehaviorDef": {
+      "type": "object",
+      "required": [
+        "initial",
+        "states"
+      ],
+      "properties": {
+        "initial": {
+          "type": "string"
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/StateDef"
+          }
+        },
+        "vars": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "ButtonDef": {
+      "type": "object",
+      "required": [
+        "id",
+        "node"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "materials": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "node": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CableEndDef": {
+      "type": "object",
+      "required": [
+        "connector",
+        "gender"
+      ],
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "gender": {
+          "$ref": "#/definitions/PortGender"
+        },
+        "id": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "insert_depth": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "plug_model": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DrawAction": {
+      "type": "object",
+      "required": [
+        "draw"
+      ],
+      "properties": {
+        "draw": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "EmissiveAction": {
+      "type": "object",
+      "required": [
+        "emissive",
+        "value"
+      ],
+      "properties": {
+        "color": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "emissive": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false
+    },
+    "GotoAction": {
+      "type": "object",
+      "required": [
+        "goto"
+      ],
+      "properties": {
+        "goto": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "IncAction": {
+      "type": "object",
+      "required": [
+        "inc"
+      ],
+      "properties": {
+        "by": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "inc": {
+          "type": "string"
+        },
+        "max": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "InspectDef": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "parts": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "specs": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SpecItem"
+          }
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MaterialDimAction": {
+      "type": "object",
+      "required": [
+        "material_dim",
+        "value"
+      ],
+      "properties": {
+        "material_dim": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ModuleKind": {
+      "type": "string",
+      "enum": [
+        "module",
+        "cable",
+        "utility"
+      ]
+    },
+    "PartDef": {
+      "type": "object",
+      "required": [
+        "id",
+        "node"
+      ],
+      "properties": {
+        "detach_axis": {
+          "default": null,
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "detach_dist": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "id": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string"
+        },
+        "removable": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlayAnimAction": {
+      "type": "object",
+      "required": [
+        "play_anim"
+      ],
+      "properties": {
+        "play_anim": {
+          "type": "string"
+        },
+        "reverse": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PortDef": {
+      "type": "object",
+      "required": [
+        "connector",
+        "gender",
+        "id",
+        "role"
+      ],
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "gender": {
+          "$ref": "#/definitions/PortGender"
+        },
+        "id": {
+          "type": "string"
+        },
+        "insert_depth": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
+        "node": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "normal": {
+          "default": null,
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "position": {
+          "default": null,
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 3,
+          "minItems": 3
+        },
+        "requires_state": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/definitions/PortRole"
+        },
+        "snap_radius": {
+          "default": null,
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PortGender": {
+      "type": "string",
+      "enum": [
+        "socket",
+        "plug"
+      ]
+    },
+    "PortRole": {
+      "type": "string",
+      "enum": [
+        "host",
+        "device",
+        "peer",
+        "source",
+        "sink"
+      ]
+    },
+    "RandomWalkAction": {
+      "type": "object",
+      "required": [
+        "max",
+        "min",
+        "random_walk",
+        "step"
+      ],
+      "properties": {
+        "max": {
+          "type": "number",
+          "format": "double"
+        },
+        "min": {
+          "type": "number",
+          "format": "double"
+        },
+        "random_walk": {
+          "type": "string"
+        },
+        "step": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RouteDef": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SetAction": {
+      "type": "object",
+      "required": [
+        "set",
+        "to"
+      ],
+      "properties": {
+        "set": {
+          "type": "string"
+        },
+        "to": true
+      },
+      "additionalProperties": false
+    },
+    "ShowPanelAction": {
+      "type": "object",
+      "required": [
+        "show_panel"
+      ],
+      "properties": {
+        "show_panel": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SpecItem": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "StateDef": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TransitionDef"
+          }
+        },
+        "on_enter": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "SurfaceDef": {
+      "type": "object",
+      "required": [
+        "id",
+        "node"
+      ],
+      "properties": {
+        "background": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "layout": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "size": {
+          "default": null,
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "TimerAction": {
+      "type": "object",
+      "required": [
+        "every",
+        "timer"
+      ],
+      "properties": {
+        "every": {
+          "type": "number",
+          "format": "double"
+        },
+        "timer": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TransitionDef": {
+      "type": "object",
+      "required": [
+        "event"
+      ],
+      "properties": {
+        "do": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionDef"
+          }
+        },
+        "event": {
+          "type": "string"
+        },
+        "when": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Catalog",
+  "description": "Platform-owned connector catalog. Users only reference connector IDs from here.",
+  "type": "object",
+  "required": [
+    "connectors",
+    "schema",
+    "version"
+  ],
+  "properties": {
+    "connectors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ConnectorTypeDef"
+      }
+    },
+    "schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "ConnectorTypeDef": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "mates_with",
+        "signals"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "mates_with": {
+          "type": "string"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
