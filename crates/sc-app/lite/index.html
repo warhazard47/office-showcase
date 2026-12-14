@@ -297,8 +297,48 @@ const LCD_GLYPHS = {
   '9': [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
   '.': [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
   '°': [0b01100, 0b10010, 0b01100, 0b00000, 0b00000, 0b00000, 0b00000],
+  ' ': [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000],
+  'A': [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+  'B': [0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110],
   'C': [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+  'D': [0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110],
+  'E': [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111],
+  'G': [0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110],
+  'I': [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111],
+  'J': [0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100],
+  'L': [0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
+  'N': [0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001],
+  'O': [0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+  'P': [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+  'R': [0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001],
+  'T': [0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100],
+  'U': [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110],
+  'W': [0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001],
+  'Y': [0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100],
 };
+
+function drawBitmapCentered(ctx, text, cx, cy, scale, color) {
+  const upper = text.toUpperCase();
+  const s = Math.max(1, Math.round(scale));
+  const charW = 5 * s;
+  const gap = s;
+  const totalW = upper.length * (charW + gap) - gap;
+  const startX = Math.round(cx - totalW / 2);
+  const startY = Math.round(cy - (7 * s) / 2);
+  ctx.fillStyle = color;
+  for (let ci = 0; ci < upper.length; ci++) {
+    const rows = LCD_GLYPHS[upper[ci]];
+    if (!rows) continue;
+    const gx = startX + ci * (charW + gap);
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 5; c++) {
+        if ((rows[r] >> (4 - c)) & 1) {
+          ctx.fillRect(gx + c * s, startY + r * s, s, s);
+        }
+      }
+    }
+  }
+}
 
 function glyphText(ctx, text, x, cy, pxHeight, centered) {
   const scale = Math.max(1, Math.round(pxHeight / 7));
@@ -576,12 +616,20 @@ new GLTFLoader().load(
     setupCords();
     // Port asli baru diketahui setelah model ada, jadi kabel dijahit ulang.
     rebuildCables();
+    loadLaptopModel();
   },
   undefined,
-  (err) => console.warn('[lite] phonebank_web.glb gagal dimuat, placeholder dipakai', err)
+  (err) => {
+    console.warn('[lite] phonebank_web.glb gagal dimuat, placeholder dipakai', err);
+    loadLaptopModel();
+  }
 );
 
 // 5. ROG Strix G16 Laptop
+const LAPTOP_MODEL_URL = '/assets/models/rog_strix_g16.glb?v=1';
+const LAPTOP_W = 800;
+const LAPTOP_H = 437;
+
 const laptop = new THREE.Group();
 laptop.position.set(0, 0, 0.32);
 const lapBase = box(0.35, 0.018, 0.24, 0x1e293b);
@@ -591,14 +639,276 @@ const lapLid = box(0.35, 0.22, 0.01, 0x0f172a);
 lapLid.position.set(0, 0.12, -0.11);
 lapLid.rotation.x = -0.18;
 laptop.add(lapLid);
+
+const laptopLcd = (() => {
+  const cv = document.createElement('canvas');
+  cv.width = LAPTOP_W;
+  cv.height = LAPTOP_H;
+  const ctx = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return { cv, ctx, tex };
+})();
+
 const lapScr = new THREE.Mesh(
   new THREE.PlaneGeometry(0.32, 0.19),
-  new THREE.MeshBasicMaterial({ color: 0x0ea5e9 })
+  new THREE.MeshBasicMaterial({ map: laptopLcd.tex })
 );
 lapScr.position.set(0, 0.12, -0.103);
 lapScr.rotation.x = -0.18;
 laptop.add(lapScr);
+
+const laptopPowerBtn = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.0085, 0.0085, 0.002, 16),
+  mat(0x334155)
+);
+laptopPowerBtn.position.set(0.150, 0.0258, -0.105);
+laptop.add(laptopPowerBtn);
+
+const laptopLed = new THREE.Mesh(
+  new THREE.SphereGeometry(0.0042, 10, 10),
+  new THREE.MeshBasicMaterial({ color: 0xff8c1a })
+);
+laptopLed.position.set(0.150, 0.0268, -0.105);
+laptop.add(laptopLed);
+
 scene.add(laptop);
+
+let laptopOnlineImg = null;
+{
+  const img = new Image();
+  img.onload = () => {
+    laptopOnlineImg = img;
+    if (laptopState.phase === 'OnlineReady') {
+      paintLaptopScreen();
+      dirty = true;
+    }
+  };
+  img.onerror = () => console.warn('[lite] laptop_display.jpg gagal dimuat, pakai layar cadangan');
+  img.src = '/assets/ui/laptop_display.jpg';
+}
+
+const laptopState = {
+  unit: 'laptop',
+  g: laptop,
+  model: null,
+  screenMesh: lapScr,
+  powerBtn: laptopPowerBtn,
+  led: laptopLed,
+  phase: 'OffBatteryLow',
+  rem: 0,
+  loadingDuration: 4.0,
+  lcd: laptopLcd,
+};
+
+function paintLaptopScreen() {
+  const { ctx, cv, tex } = laptopState.lcd;
+  const w = cv.width;
+  const h = cv.height;
+  const phase = laptopState.phase;
+
+  if (phase === 'OffBatteryLow') {
+    ctx.fillStyle = '#08090c';
+    ctx.fillRect(0, 0, w, h);
+  } else if (phase === 'LowBatteryFlash') {
+    ctx.fillStyle = '#121216';
+    ctx.fillRect(0, 0, w, h);
+    const bw = 110;
+    const bh = 54;
+    const bx = (w - bw) / 2;
+    const by = 112;
+    ctx.strokeStyle = '#d2d8e0';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = '#d2d8e0';
+    ctx.fillRect(bx + bw + 2, by + 15, 8, 24);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(bx + 7, by + 7, 22, bh - 14);
+    drawBitmapCentered(ctx, 'BATTERY LOW', w / 2, 222, 5, '#ef4444');
+    drawBitmapCentered(ctx, 'PLUG POWER ADAPTER TO POWER ON', w / 2, 276, 3, '#c8b4b4');
+  } else if (phase === 'BootLoading') {
+    ctx.fillStyle = '#202229';
+    ctx.fillRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = 165;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    drawBitmapCentered(ctx, 'A', cx, cy + 2, 6, '#ffffff');
+    drawBitmapCentered(ctx, 'LOADING', cx, 268, 4, '#ffffff');
+    const barW = 240;
+    const barH = 14;
+    const barX = (w - barW) / 2;
+    const barY = 308;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(barX, barY, barW, barH);
+    const prog = THREE.MathUtils.clamp(1 - laptopState.rem / laptopState.loadingDuration, 0.08, 1);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(barX + 2, barY + 2, Math.max(4, (barW - 4) * prog), barH - 4);
+  } else if (phase === 'NoConnection') {
+    ctx.fillStyle = '#181b22';
+    ctx.fillRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = 154;
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, cy - 18);
+    ctx.lineTo(cx + 18, cy + 18);
+    ctx.moveTo(cx + 18, cy - 18);
+    ctx.lineTo(cx - 18, cy + 18);
+    ctx.stroke();
+    drawBitmapCentered(ctx, 'NO CONNECTION', cx, 254, 5, '#ffffff');
+    drawBitmapCentered(ctx, 'CONNECT LAN CABLE TO RJ45 PORT', cx, 302, 3, '#a0acbe');
+  } else if (phase === 'OnlineReady') {
+    if (laptopOnlineImg) {
+      ctx.drawImage(laptopOnlineImg, 0, 0, w, h);
+    } else {
+      ctx.fillStyle = '#0c1c36';
+      ctx.fillRect(0, 0, w, h);
+      drawBitmapCentered(ctx, 'ONLINE READY', w / 2, h / 2, 5, '#59f2ff');
+    }
+  }
+  tex.needsUpdate = true;
+}
+
+function updateLaptopLed(elapsedSec) {
+  const blink = Math.sin(elapsedSec * 7.0) > 0;
+  let hex = 0x2e2e33;
+  switch (laptopState.phase) {
+    case 'OffBatteryLow':
+      hex = cables.lapdc ? 0xff8c1a : 0x2e2e33;
+      break;
+    case 'LowBatteryFlash':
+      hex = blink ? 0xff1f1f : 0x400d0d;
+      break;
+    case 'BootLoading':
+      hex = blink ? 0x59d9ff : 0x2673a6;
+      break;
+    case 'NoConnection':
+      hex = 0xffbf33;
+      break;
+    case 'OnlineReady':
+      hex = 0x59f2ff;
+      break;
+  }
+  const prev = laptopState.led.material.color.getHex();
+  if (prev !== hex) {
+    laptopState.led.material.color.setHex(hex);
+    return true;
+  }
+  return false;
+}
+
+function pressLaptopPower() {
+  if (!cables.lapdc) {
+    laptopState.phase = 'LowBatteryFlash';
+    laptopState.rem = 2.2;
+  } else if (laptopState.phase === 'OffBatteryLow' || laptopState.phase === 'LowBatteryFlash') {
+    laptopState.phase = 'BootLoading';
+    laptopState.rem = laptopState.loadingDuration;
+  } else {
+    laptopState.phase = 'OffBatteryLow';
+    laptopState.rem = 0;
+  }
+  paintLaptopScreen();
+  updateLaptopLed(performance.now() * 0.001);
+  syncStatusUi();
+}
+
+function tickLaptopState(dt) {
+  let changed = false;
+  let repaint = false;
+  if (!cables.lapdc) {
+    if (
+      laptopState.phase === 'BootLoading' ||
+      laptopState.phase === 'NoConnection' ||
+      laptopState.phase === 'OnlineReady'
+    ) {
+      laptopState.phase = 'LowBatteryFlash';
+      laptopState.rem = 2.2;
+      changed = true;
+    } else if (laptopState.phase === 'LowBatteryFlash') {
+      laptopState.rem -= dt;
+      if (laptopState.rem <= 0) {
+        laptopState.phase = 'OffBatteryLow';
+        laptopState.rem = 0;
+        changed = true;
+      }
+    }
+  } else {
+    if (laptopState.phase === 'LowBatteryFlash') {
+      laptopState.rem -= dt;
+      if (laptopState.rem <= 0) {
+        laptopState.phase = 'OffBatteryLow';
+        laptopState.rem = 0;
+        changed = true;
+      }
+    } else if (laptopState.phase === 'BootLoading') {
+      laptopState.rem -= dt;
+      repaint = true;
+      if (laptopState.rem <= 0) {
+        laptopState.phase = cables.laplan ? 'OnlineReady' : 'NoConnection';
+        laptopState.rem = 0;
+        changed = true;
+      }
+    } else if (laptopState.phase === 'NoConnection' && cables.laplan) {
+      laptopState.phase = 'OnlineReady';
+      changed = true;
+    } else if (laptopState.phase === 'OnlineReady' && !cables.laplan) {
+      laptopState.phase = 'NoConnection';
+      changed = true;
+    }
+  }
+  if (changed || repaint) {
+    paintLaptopScreen();
+    dirty = true;
+  }
+  if (changed) syncStatusUi();
+}
+
+function loadLaptopModel() {
+  new GLTFLoader().load(
+    LAPTOP_MODEL_URL,
+    (gltf) => {
+      const model = gltf.scene;
+      laptopState.model = model;
+      laptop.add(model);
+      lapBase.visible = false;
+      lapLid.visible = false;
+      lapScr.visible = false;
+      const scr = findNode(model, 'Screen');
+      if (scr) {
+        laptopLcd.tex.flipY = false;
+        laptopLcd.tex.needsUpdate = true;
+        const scrMat = new THREE.MeshBasicMaterial({ map: laptopLcd.tex });
+        let screenTarget = null;
+        scr.traverse((o) => {
+          if (o.isMesh) {
+            o.material = scrMat;
+            if (!screenTarget) screenTarget = o;
+          }
+        });
+        laptopState.screenMesh = screenTarget || scr;
+      }
+      paintLaptopScreen();
+      setupLaptopPlugs();
+      rebuildCables();
+      dirty = true;
+    },
+    undefined,
+    (err) => {
+      console.warn('[lite] rog_strix_g16.glb gagal dimuat, placeholder dipakai', err);
+      setupLaptopPlugs();
+      rebuildCables();
+    }
+  );
+}
 
 // 6. Rack Server Single (5 trays + glass door; bagian depan terbuka agar tray & LCD D5 terlihat)
 const rackGroup = new THREE.Group();
@@ -670,6 +980,7 @@ scene.add(cableGroup);
 const cables = {
   power: true, lan1: true, lan2: false, power2: false,
   usb1: true, usb2: true, usbc1: true, usbc2: true,
+  lapdc: true, laplan: true,
   rack: true, rackLan: true, bat: true,
 };
 
@@ -690,7 +1001,13 @@ function addCable(pts, color, r = 0.006) {
 // Titik sambung kabel ikut node port di model asli, bukan koordinat placeholder.
 function portWorld(state, name) {
   const node = state.model ? findNode(state.model, name) : null;
-  return node ? node.getWorldPosition(new THREE.Vector3()) : null;
+  if (node) return node.getWorldPosition(new THREE.Vector3());
+  if (state === laptopState) {
+    laptop.updateMatrixWorld(true);
+    if (name === 'port_DC_In_1') return laptop.localToWorld(v3(-0.178, 0.015, -0.05));
+    if (name === 'port_RJ45_LAN_1') return laptop.localToWorld(v3(-0.178, 0.015, -0.01));
+  }
+  return null;
 }
 
 // --- Plug: pose diambil dari klip bawaan model ---
@@ -832,6 +1149,93 @@ const AC2_ROUTE = [
   v3(0.52, 0.004, -0.30), v3(0.68, 0.006, -0.16), v3(0.72, 0.010, 0.04),
   v3(0.64, 0.020, 0.14),
 ];
+
+const LAP_DC_ROUTE = [
+  v3(-0.68, 0.025, -0.18), v3(-0.60, 0.008, 0.08), v3(-0.50, 0.006, 0.22), v3(-0.30, 0.008, 0.26),
+];
+const LAP_LAN_ROUTE = [
+  v3(-0.04, 0.055, -0.40), v3(-0.04, 0.006, -0.22), v3(-0.06, 0.006, 0.14), v3(-0.24, 0.008, 0.29),
+];
+
+let laptopPlugsReady = false;
+function setupLaptopPlugs() {
+  if (laptopPlugsReady) return;
+  laptopPlugsReady = true;
+  laptop.updateMatrixWorld(true);
+  const loader = new GLTFLoader();
+  const defs = [
+    {
+      port: 'port_DC_In_1',
+      flag: 'lapdc',
+      url: '/assets/models/plug_dc_barrel.glb?v=1',
+      key: 'lapdc',
+      route: LAP_DC_ROUTE,
+      color: 0x1e293b,
+      radius: 0.0045,
+      fallbackColor: 0x111827,
+      outOffset: v3(-0.085, -0.004, 0.02),
+    },
+    {
+      port: 'port_RJ45_LAN_1',
+      flag: 'laplan',
+      url: '/assets/models/plug_rj45.glb?v=1',
+      key: 'laplan',
+      route: LAP_LAN_ROUTE,
+      color: 0x2563eb,
+      radius: 0.005,
+      fallbackColor: 0x2563eb,
+      outOffset: v3(-0.085, -0.004, 0.045),
+    },
+  ];
+  for (const d of defs) {
+    const portPos = portWorld(laptopState, d.port);
+    if (!portPos) continue;
+    const node = new THREE.Group();
+    const fallback = box(0.018, 0.010, 0.014, d.fallbackColor);
+    node.add(fallback);
+    laptop.add(node);
+
+    const on = !!cables[d.flag];
+    const ins = laptop.worldToLocal(portPos.clone().add(v3(-0.008, 0, 0)));
+    const out = laptop.worldToLocal(portPos.clone().add(d.outOffset));
+    const plug = {
+      owner: laptopState,
+      node,
+      port: d.port,
+      flag: d.flag,
+      draggable: true,
+      out,
+      ins,
+      t: on ? 1 : 0,
+      animFrom: on ? 1 : 0,
+      animTo: null,
+      animT: 0,
+      cord: null,
+    };
+    node.position.copy(on ? ins : out);
+    node.updateWorldMatrix(true, false);
+    plugs.push(plug);
+
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(d.color));
+    cableGroup.add(mesh);
+    const cord = { key: d.key, plug, route: d.route, mesh, color: d.color, radius: d.radius, hot: false };
+    plug.cord = cord;
+    cords.push(cord);
+
+    loader.load(
+      d.url,
+      (gltf) => {
+        node.remove(fallback);
+        fallback.geometry.dispose();
+        node.add(gltf.scene);
+        dirty = true;
+      },
+      undefined,
+      (err) => console.warn(`[lite] ${d.url} gagal dimuat, plug cadangan dipakai`, err)
+    );
+  }
+  rebuildCords();
+}
 
 const cords = [];
 
@@ -988,6 +1392,7 @@ function refreshSignalLoss() {
     if (lastAc[c.unit] && !ac) resetConsole(c);
     lastAc[c.unit] = ac;
   }
+  tickLaptopState(0);
 }
 
 function walkTemps(c) {
@@ -1038,24 +1443,43 @@ function consolePhase(c) {
   return 'STANDBY';
 }
 
+function laptopPhaseLabel() {
+  switch (laptopState.phase) {
+    case 'OffBatteryLow': return 'BATTERY LOW (OFF)';
+    case 'LowBatteryFlash': return 'BATTERY LOW (FLASH)';
+    case 'BootLoading': return 'BOOTING...';
+    case 'NoConnection': return 'NO CONNECTION';
+    case 'OnlineReady': return 'ONLINE READY';
+    default: return laptopState.phase;
+  }
+}
+
 function syncStatusUi() {
   const pb1On = acUp('pb1') && consoles.pb1.on;
   const pb2On = acUp('pb2') && consoles.pb2.on;
   const rackOn = acUp('rack') && consoles.rack.on;
+  const lapDot =
+    laptopState.phase === 'OnlineReady'
+      ? 'ok'
+      : laptopState.phase === 'BootLoading' || laptopState.phase === 'NoConnection'
+        ? 'warn'
+        : 'off';
   const onOff = (flag) => (flag ? 'Terhubung' : 'Terputus');
   const temp = (c) => `Suhu ${c.temp_l.toFixed(1)}/${Math.round(c.temp_r)}°C`;
 
   document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
   document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
+  document.getElementById('dot-lap').className = 'dot ' + lapDot;
   document.getElementById('dot-rack').className = 'dot ' + (rackOn ? 'ok' : 'off');
   document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
   document.getElementById('rack-cnt').textContent = rackOn ? '1/5' : '0/5';
   document.getElementById('cable-summary').textContent =
-    `AC PB#1: ${cables.power ? 'Terpasang' : 'Dicabut'} · PB#2: ${cables.power2 ? 'Terpasang' : 'Dicabut'}`;
+    `AC PB#1: ${cables.power ? 'Terpasang' : 'Dicabut'} · PB#2: ${cables.power2 ? 'Terpasang' : 'Dicabut'} · Laptop DC: ${cables.lapdc ? 'Terpasang' : 'Dicabut'}`;
   document.getElementById('detail-lines').innerHTML =
     `PB#1: ${consolePhase(consoles.pb1)} | Conn: ${consoles.pb1.connected} | ${temp(consoles.pb1)}<br>` +
     `PB#2: ${consolePhase(consoles.pb2)} | Conn: ${consoles.pb2.connected} | ${temp(consoles.pb2)}<br>` +
     `LAN PB#1: ${onOff(cables.lan1)} · PB#2: ${onOff(cables.lan2)}<br>` +
+    `Laptop: ${laptopPhaseLabel()} (DC: ${onOff(cables.lapdc)} · LAN: ${onOff(cables.laplan)})<br>` +
     `Rack: ${rackOn ? '1/5 ON' : consolePhase(consoles.rack)} | Conn: ${consoles.rack.connected} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
     `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
 
@@ -1067,6 +1491,7 @@ function syncStatusUi() {
     : 'Kabel power PB#1 tercabut, sambungkan dulu lewat Auto-Wire';
   powerBtn.classList.toggle('active', pb1On);
   updateLeds();
+  updateLaptopLed(performance.now() * 0.001);
   refreshConsoles();
   dirty = true;
 }
@@ -1110,11 +1535,18 @@ function tickConsoleTimers(dt) {
 }
 
 setInterval(() => {
-  const busy = Object.values(consoles).some(c => c.wakeTimer != null || c.powerOffTimer != null);
-  if (!busy) return;
-  tickConsoleTimers(0.1);
-  updateLeds();
-  dirty = true;
+  const busyConsole = Object.values(consoles).some(c => c.wakeTimer != null || c.powerOffTimer != null);
+  const busyLaptop = laptopState.phase === 'LowBatteryFlash' || laptopState.phase === 'BootLoading';
+  if (!busyConsole && !busyLaptop) return;
+  if (busyConsole) {
+    tickConsoleTimers(0.1);
+    updateLeds();
+    dirty = true;
+  }
+  if (busyLaptop) {
+    tickLaptopState(0.1);
+    if (updateLaptopLed(performance.now() * 0.001)) dirty = true;
+  }
 }, 100);
 
 setInterval(() => {
@@ -1313,6 +1745,13 @@ function pickConsoleLed(ray) {
   return best;
 }
 
+function pickLaptopPower(ray) {
+  const p = laptopState.led.getWorldPosition(new THREE.Vector3());
+  const proj = p.clone().sub(ray.origin).dot(ray.direction);
+  if (proj <= 0) return false;
+  return ray.origin.clone().addScaledVector(ray.direction, proj).distanceTo(p) < 0.018;
+}
+
 function updatePointerFromEvent(e) {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -1428,6 +1867,11 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
+  if (pickLaptopPower(raycaster.ray)) {
+    pressLaptopPower();
+    return;
+  }
+
   // recursive + telusuri induk: model GLB bertingkat, userData tidak selalu di mesh terdalam
   const hits = raycaster.intersectObjects(interactive, true);
   if (hits.length > 0) {
@@ -1476,6 +1920,7 @@ document.getElementById('btn-autowire').onclick = () => {
   Object.assign(cables, {
     power: true, lan1: true, lan2: true, power2: true,
     usb1: true, usb2: true, usbc1: true, usbc2: true,
+    lapdc: true, laplan: true,
     rack: true, rackLan: true, bat: true,
   });
   // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
@@ -1491,6 +1936,7 @@ document.getElementById('btn-unplug').onclick = () => {
   Object.assign(cables, {
     power: false, lan1: false, lan2: false, power2: false,
     usb1: false, usb2: false, usbc1: false, usbc2: false,
+    lapdc: false, laplan: false,
     rack: false, rackLan: false, bat: false,
   });
   setAllPlugs(0);
@@ -1603,7 +2049,7 @@ function toClient(point) {
 }
 
 window.__lite = {
-  scene, camera, controls, consoles, cables, plugs, cords, screens,
+  scene, camera, controls, consoles, laptop: laptopState, cables, plugs, cords, screens,
   focus: () => focusedScreen,
   uiPoint(unit, u, v) {
     const scr = screens.find(s => s.unit === unit);
@@ -1628,16 +2074,22 @@ window.__lite = {
     return plug ? toClient(plugWorldPos(plug)) : null;
   },
   portPoint(unit, port) {
-    const owner = unit === 'pb1' ? pb1 : unit === 'pb2' ? pb2 : null;
+    const owner = unit === 'pb1' ? pb1 : unit === 'pb2' ? pb2 : unit === 'laptop' ? laptopState : null;
     const p = owner ? portWorld(owner, port) : null;
     return p ? toClient(p) : null;
   },
   ledPoint(unit) {
+    if (unit === 'laptop') return toClient(laptopState.led.getWorldPosition(new THREE.Vector3()));
     const c = consoles[unit];
     return c && c.led ? toClient(c.led.getWorldPosition(new THREE.Vector3())) : null;
   },
+  laptopPoint(part) {
+    const obj = part === 'power' ? laptopState.led : part === 'screen' ? laptopState.screenMesh : null;
+    return obj ? toClient(obj.getWorldPosition(new THREE.Vector3())) : null;
+  },
 };
 
+paintLaptopScreen();
 syncStatusUi();
 
 // On-demand render loop: zero GPU work when idle!
@@ -1659,6 +2111,9 @@ function loop(now) {
   if (inserting) {
     rebuildCords();
     dirty = true;
+  }
+  if (laptopState.phase === 'LowBatteryFlash' || laptopState.phase === 'BootLoading') {
+    if (updateLaptopLed(now * 0.001)) dirty = true;
   }
   if (dirty) {
     dirty = false;
