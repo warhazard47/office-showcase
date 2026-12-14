@@ -1067,9 +1067,50 @@ function loadRackModel() {
       }
       syncStatusUi();
       dirty = true;
+      loadAccessoryModels();
     },
     undefined,
-    (err) => console.warn('[lite] rack_server_single.glb gagal dimuat, placeholder dipakai', err)
+    (err) => {
+      console.warn('[lite] rack_server_single.glb gagal dimuat, placeholder dipakai', err);
+      loadAccessoryModels();
+    }
+  );
+}
+
+function loadAccessoryModels() {
+  const loader = new GLTFLoader();
+  loader.load(
+    '/assets/models/Battery_Box_Device.glb?v=1',
+    (gltf) => {
+      const g = new THREE.Group();
+      g.position.set(-2.06, 0, 0.08);
+      g.add(gltf.scene);
+      scene.add(g);
+      batBox.visible = false;
+      batLed.visible = false;
+      dirty = true;
+    },
+    undefined,
+    (err) => console.warn('[lite] Battery_Box_Device.glb gagal dimuat, placeholder dipakai', err)
+  );
+  loader.load(
+    '/assets/models/mini_pc.glb?v=1',
+    (gltf) => {
+      const m = gltf.scene;
+      // mini_pc.glb memakai origin Sketchfab (~5 m dari pusat), jadi ditengahkan ke posisi modem.
+      m.updateMatrixWorld(true);
+      const b3 = new THREE.Box3().setFromObject(m);
+      const center = b3.getCenter(new THREE.Vector3());
+      const g = new THREE.Group();
+      g.position.set(-0.68, 0, -0.20);
+      m.position.set(-center.x, -b3.min.y, -center.z);
+      g.add(m);
+      scene.add(g);
+      modem.visible = false;
+      dirty = true;
+    },
+    undefined,
+    (err) => console.warn('[lite] mini_pc.glb gagal dimuat, placeholder dipakai', err)
   );
 }
 
@@ -1707,8 +1748,10 @@ function syncStatusUi() {
   document.getElementById('dot-rack').className = 'dot ' + (rackOnCount > 0 ? 'ok' : 'off');
   document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
   document.getElementById('rack-cnt').textContent = `${rackOnCount}/5`;
+  const usbUpCount = [cables.usb1, cables.usb2, cables.usbc1, cables.usbc2].filter(Boolean).length;
+  const lanUpCount = [cables.lan1, cables.lan2, cables.laplan, cables.rackLan].filter(Boolean).length;
   document.getElementById('cable-summary').textContent =
-    `AC PB#1: ${cables.power ? 'Terpasang' : 'Dicabut'} · PB#2: ${cables.power2 ? 'Terpasang' : 'Dicabut'} · Laptop DC: ${cables.lapdc ? 'Terpasang' : 'Dicabut'}`;
+    `AC PB1:${cables.power ? 'ON' : 'OFF'} PB2:${cables.power2 ? 'ON' : 'OFF'} · LAN:${lanUpCount}/4 · USB:${usbUpCount}/4 · LapDC:${cables.lapdc ? 'ON' : 'OFF'}`;
   document.getElementById('detail-lines').innerHTML =
     `PB#1: ${consolePhase(consoles.pb1)} | Conn: ${consoles.pb1.connected} | ${temp(consoles.pb1)}<br>` +
     `PB#2: ${consolePhase(consoles.pb2)} | Conn: ${consoles.pb2.connected} | ${temp(consoles.pb2)}<br>` +
@@ -1837,6 +1880,8 @@ function focusScreen(scr) {
     camera.position.set(center.x, center.y + 0.216, center.z + 0.041);
   }
   controls.target.copy(center);
+  controls.enableRotate = false;
+  controls.enablePan = false;
   controls.update();
   showHint(FOCUS_HINT);
   dirty = true;
@@ -1845,6 +1890,8 @@ function focusScreen(scr) {
 function unfocusScreen(restore = true) {
   if (!focusedScreen) return;
   focusedScreen = null;
+  controls.enableRotate = true;
+  controls.enablePan = true;
   if (restore && savedView) {
     camera.position.copy(savedView.pos);
     controls.target.copy(savedView.target);

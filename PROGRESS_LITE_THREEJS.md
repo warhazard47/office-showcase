@@ -42,7 +42,8 @@ Empat slice sudah masuk `main`:
 | `3e9b850` | layar rak memakai aset HD `ui_bg_rack.png` + `ui_layout_rack.json`, kabinet berongga, fokus & tombol sentuh |
 | `c690f6f` | laptop ROG Strix G16 asli (`rog_strix_g16.glb`), 5 fase daya/LAN, tombol power/LED fisik, dan plug DC/LAN GLB |
 | `c4ac8b4` | rak server 5 tray asli (`rack_server_single.glb`), animasi pintu depan/belakang & tarik tray (`0.34 m`), serta 5 unit console + LCD (`rack_d1`..`rack_d5`) |
-| slice ini | fisika kabel Verlet JS ringan (gravitasi, constraint jarak, tabrakan meja, tidur saat diam) |
+| `2ccc6c8` | fisika kabel Verlet JS ringan (gravitasi, constraint jarak, tabrakan meja, tidur saat diam) |
+| slice ini | kunci orbit kamera saat fokus layar, model `Battery_Box_Device.glb` + `mini_pc.glb`, dan ringkasan kabel ringkas |
 
 Yang sudah jalan di Lite:
 
@@ -61,6 +62,8 @@ Yang sudah jalan di Lite:
 - Suhu jalan tiap 1,5 s (random walk `temp_l` 26..31 langkah 0,4; `temp_r` 22..27 langkah 1,0).
 - `signal.lost:ac_in` mereset console ke default. LAN tidak mematikan layar, hanya AC.
 - Kabel plug memakai integrator Verlet JS minimal (sementara sebelum `sc-core` WASM): gravitasi, constraint jarak, pantulan/lantai meja `y >= 0.008`, dan otomatis berhenti saat konvergen agar GPU tetap 0% ketika diam.
+- Saat fokus layar (`focusedScreen`), rotasi dan geser kamera (`enableRotate`/`enablePan`) dikunci agar layar tidak keluar bingkai (`Esc` atau klik luar membuka kembali).
+- Battery Box dan Mini PC memakai model asli `Battery_Box_Device.glb` dan `mini_pc.glb` (dimuat malas setelah rak) menggantikan kotak placeholder, serta ringkasan kabel dock diringkas dalam satu baris (`AC`, `LAN`, `USB`, `LapDC`).
 
 ## Detail yang mudah salah
 
@@ -124,8 +127,6 @@ Urutan uji yang sudah dijalankan:
 
 1. **State layer**: sekarang JS kecil yang meniru `sc-core`. Rencana jangka panjang: kompilasi
    `sc-core` ke WASM supaya aturan state tidak ditulis dua kali.
-2. **Kamera fokus**: belum membatasi orbit saat fokus. Kalau user memutar kamera, layar bisa
-   keluar dari bingkai. Bisa ditambahkan clamp atau nonaktifkan orbit selama fokus.
 
 ## Aturan kerja repo
 
