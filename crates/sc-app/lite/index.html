@@ -629,7 +629,11 @@ scene.add(cableGroup);
 
 // Satu-satunya sumber kebenaran untuk jalur kabel. Status UI, LCD, dan gambar
 // kabel semuanya membaca dari sini, jadi tidak ada flag ganda yang bisa beda.
-const cables = { power: true, lan1: true, lan2: false, power2: false, rack: true, bat: true };
+const cables = {
+  power: true, lan1: true, lan2: false, power2: false,
+  usb1: true, usb2: true, usbc1: true, usbc2: true,
+  rack: true, bat: true,
+};
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -664,12 +668,16 @@ function setupPlugs(gltf) {
     { node: 'cable_usb3', port: 'port_usb3', clip: 'plug_in_usb3' },
     { node: 'cable_usbc', port: 'port_usbc', clip: 'plug_in_usbc' },
   ];
+  const flagMap = {
+    pb1: { cable_lan: 'lan1', cable_usb3: 'usb1', cable_usbc: 'usbc1' },
+    pb2: { cable_lan: 'lan2', cable_usb3: 'usb2', cable_usbc: 'usbc2' },
+  };
   for (const owner of [pb1, pb2]) {
     for (const spec of specs) {
       const node = owner.model ? findNode(owner.model, spec.node) : null;
       const clip = gltf.animations.find(c => c.name === spec.clip);
       if (!node || !clip || !clip.tracks.length) continue;
-      const flag = spec.node === 'cable_lan' ? (owner.unit === 'pb1' ? 'lan1' : 'lan2') : null;
+      const flag = (flagMap[owner.unit] && flagMap[owner.unit][spec.node]) || null;
       const on = flag ? !!cables[flag] : true;
       const v = clip.tracks[0].values;
       const plug = {
@@ -797,6 +805,18 @@ function findAcPlug(owner) {
   return plugs.find(p => p.owner === owner && p.synthetic) || null;
 }
 
+// USB dialirkan lewat koridor dalam antara kedua case agar tidak menyilang LAN di sisi luar.
+function makeUsbRoute(owner, portName, rearX) {
+  const p = portWorld(owner, portName);
+  if (!p) return null;
+  return [
+    v3(rearX, 0.012, -0.35),
+    v3(rearX, 0.006, -0.24),
+    v3(rearX, 0.006, 0.12),
+    p.clone().add(v3(0, -0.008, 0.055)),
+  ];
+}
+
 function setupCords() {
   const defs = [
     [findPlug(pb1, 'cable_lan'), 'lan1', LAN1_ROUTE, 0x1e293b, 0.007],
@@ -804,6 +824,16 @@ function setupCords() {
     [findAcPlug(pb1), 'power', AC1_ROUTE, 0xfacc15, 0.005],
     [findAcPlug(pb2), 'power2', AC2_ROUTE, 0xfacc15, 0.005],
   ];
+  const usbDefs = [
+    [pb1, 'cable_usb3', 'port_usb3', 'usb1', -0.14, 0x2563eb, 0.0045],
+    [pb1, 'cable_usbc', 'port_usbc', 'usbc1', -0.10, 0x06b6d4, 0.0038],
+    [pb2, 'cable_usb3', 'port_usb3', 'usb2', 0.10, 0x2563eb, 0.0045],
+    [pb2, 'cable_usbc', 'port_usbc', 'usbc2', 0.14, 0x06b6d4, 0.0038],
+  ];
+  for (const [owner, nodeName, portName, key, rearX, color, radius] of usbDefs) {
+    const route = makeUsbRoute(owner, portName, rearX);
+    if (route) defs.push([findPlug(owner, nodeName), key, route, color, radius]);
+  }
   for (const [plug, key, route, color, radius] of defs) {
     if (!plug) continue;
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(color));
@@ -1361,7 +1391,11 @@ document.getElementById('info-toggle').onclick = () => document.getElementById('
 document.getElementById('status-toggle').onclick = () => document.getElementById('status-body').classList.toggle('collapsed');
 
 document.getElementById('btn-autowire').onclick = () => {
-  Object.assign(cables, { power: true, lan1: true, lan2: true, power2: true, rack: true, bat: true });
+  Object.assign(cables, {
+    power: true, lan1: true, lan2: true, power2: true,
+    usb1: true, usb2: true, usbc1: true, usbc2: true,
+    rack: true, bat: true,
+  });
   // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
   // PB#2 tidak ikut dinyalakan: di HD unit itu tetap butuh tombol power sendiri.
   consoles.pb1.on = true;
@@ -1372,7 +1406,11 @@ document.getElementById('btn-autowire').onclick = () => {
   syncStatusUi();
 };
 document.getElementById('btn-unplug').onclick = () => {
-  Object.assign(cables, { power: false, lan1: false, lan2: false, power2: false, rack: false, bat: false });
+  Object.assign(cables, {
+    power: false, lan1: false, lan2: false, power2: false,
+    usb1: false, usb2: false, usbc1: false, usbc2: false,
+    rack: false, bat: false,
+  });
   setAllPlugs(0);
   refreshSignalLoss(); // signal.lost:ac_in mereset console yang kehilangan AC
   rebuildCables();
