@@ -57,7 +57,15 @@
   .btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
   .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
   .sep{width:1px;height:20px;background:rgba(2,132,199,0.25);flex:none}
-  .hidden-ui #info-win,.hidden-ui #status-win,.hidden-ui #dock{display:none}
+
+  #lite-hint{
+    position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:12;
+    display:none;max-width:min(92vw,560px);padding:7px 12px;border-radius:8px;
+    background:rgba(11,58,91,0.92);color:#fff;font-size:12px;font-weight:600;
+    text-align:center;line-height:1.35;
+  }
+  #lite-hint.show{display:block}
+  .hidden-ui #info-win,.hidden-ui #status-win,.hidden-ui #dock,.hidden-ui #lite-hint{display:none}
 
   #guide-modal{
     position:fixed;inset:0;z-index:99;display:none;align-items:center;justify-content:center;
@@ -88,10 +96,12 @@
     <span>▾</span>
   </div>
   <div class="hud-body collapsed" id="info-body">
-    <div id="cable-summary">Kabel Power: Terpasang | LAN: Terpasang</div>
+    <div id="cable-summary">AC PB#1: Terpasang · PB#2: Dicabut</div>
     <hr style="border:0;border-top:1px solid rgba(2,132,199,0.18);margin:6px 0"/>
     <div>Putar: Drag Kiri/Kanan · Geser: Shift+Drag · Zoom: Scroll</div>
-    <div>Klik Case/Pintu Rack: Buka/Tutup · H: Sembunyikan UI</div>
+    <div>Klik layar: fokus &amp; tombol sentuh · Esc: keluar fokus</div>
+    <div>Klik case/pintu rack: Buka/Tutup · LED depan case: power console</div>
+    <div>H: Sembunyikan UI</div>
     <div style="margin-top:8px">
       <button class="btn primary" id="btn-guide" type="button">Buka Panduan Lengkap</button>
     </div>
@@ -134,6 +144,8 @@
   <button class="btn" id="btn-panduan" type="button">Panduan</button>
   <button class="btn active" id="btn-hd" type="button" title="Pindah ke versi Bevy WASM HD">Versi: Lite</button>
 </nav>
+
+<div id="lite-hint" role="status" aria-live="polite"></div>
 
 <div id="guide-modal" aria-modal="true" role="dialog">
   <div id="guide-box">
@@ -228,21 +240,132 @@ modem.position.set(-0.68, 0.025, -0.20);
 scene.add(modem);
 
 // 3. LCD canvas
-// Susunannya mengikuti screen_ui.rs di HD: count besar di tengah, suhu kiri satu
-// desimal, suhu kanan dibulatkan dengan °C.
-function makeLcd() {
+// Phonebank memakai gambar UI yang sama dengan HD (ui_bg_clean.png + ui_layout.json),
+// jadi posisi tombol sentuhnya identik dengan versi Bevy. Rack masih memakai
+// gambar ringkas sampai layar rack ikut dipindah ke layout aslinya.
+const LCD_SCALE = 0.5; // HD mode lite juga memakai setengah resolusi
+const PB_UI = { w: Math.round(765 * LCD_SCALE), h: Math.round(1024 * LCD_SCALE) };
+const pbLcdAsset = { img: null, layout: null };
+
+function loadPbLcdAsset() {
+  const img = new Image();
+  img.onload = () => { pbLcdAsset.img = img; refreshConsoles(); dirty = true; };
+  img.onerror = () => console.warn('[lite] ui_bg_clean.png gagal dimuat, layar pakai latar cadangan');
+  img.src = '/assets/ui/ui_bg_clean.png';
+  fetch('/assets/ui/ui_layout.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((j) => { pbLcdAsset.layout = j; refreshConsoles(); dirty = true; })
+    .catch((err) => console.warn('[lite] ui_layout.json gagal dimuat, tombol sentuh nonaktif', err));
+}
+loadPbLcdAsset();
+
+function makeLcd(kind = 'rack') {
   const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 160;
+  if (kind === 'pb') { cv.width = PB_UI.w; cv.height = PB_UI.h; }
+  else { cv.width = 256; cv.height = 160; }
   const ctx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
-  // Tanpa ini texture kanvas dibaca sebagai linear, jadi hitam tampak kelabu dan biru jadi pudar.
   tex.colorSpace = THREE.SRGBColorSpace;
-  return { cv, ctx, tex };
+  // flipY=false hanya untuk layar phonebank: UV glTF membaca baris atas gambar
+  // di v=0. Plane rack memakai UV three.js biasa, jadi tetap default.
+  if (kind === 'pb') tex.flipY = false;
+  return { kind, cv, ctx, tex };
 }
 
-// Overlay gelapnya sama dengan HD: AC lepas 248/255, console off 224/255.
-// Isi layar tetap digambar di bawahnya, jadi mati tidak terlihat seperti crash.
-function paintLcd(lcd, view) {
+// Bitmap 5x7 yang sama dengan screen_ui.rs, supaya angka di layar tidak
+// bergantung pada font sistem dan tetap tajam saat kamera dekat.
+const LCD_GLYPHS = {
+  '0': [0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110],
+  '1': [0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110],
+  '2': [0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111],
+  '3': [0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110],
+  '4': [0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010],
+  '5': [0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110],
+  '6': [0b01110, 0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110],
+  '7': [0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000],
+  '8': [0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110],
+  '9': [0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110],
+  '.': [0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100],
+  '°': [0b01100, 0b10010, 0b01100, 0b00000, 0b00000, 0b00000, 0b00000],
+  'C': [0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110],
+};
+
+function glyphText(ctx, text, x, cy, pxHeight, centered) {
+  const scale = Math.max(1, Math.round(pxHeight / 7));
+  const charW = 5 * scale;
+  const gap = scale;
+  const totalW = text.length * (charW + gap) - gap;
+  const startX = Math.round(centered ? x - totalW / 2 : x);
+  const startY = Math.round(cy - (7 * scale) / 2);
+  const pad = Math.max(1, Math.round(scale / 4));
+  const passes = [
+    { color: 'rgba(92,200,255,0.36)', dx: -pad, dy: -pad, w: scale + pad * 2 },
+    { color: '#ffffff', dx: 0, dy: 0, w: scale },
+  ];
+  for (const pass of passes) {
+    ctx.fillStyle = pass.color;
+    for (let ci = 0; ci < text.length; ci++) {
+      const rows = LCD_GLYPHS[text[ci]];
+      if (!rows) continue;
+      const gx = startX + ci * (charW + gap);
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 5; c++) {
+          if ((rows[r] >> (4 - c)) & 1) {
+            ctx.fillRect(gx + c * scale + pass.dx, startY + r * scale + pass.dy, pass.w, pass.w);
+          }
+        }
+      }
+    }
+  }
+}
+
+function paintPbLcd(lcd, view) {
+  const { ctx, cv } = lcd;
+  const s = cv.width / 765;
+  const layout = pbLcdAsset.layout;
+
+  if (pbLcdAsset.img) {
+    ctx.drawImage(pbLcdAsset.img, 0, 0, cv.width, cv.height);
+  } else {
+    ctx.fillStyle = '#072744';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = Math.max(2, Math.round(6 * s));
+    ctx.strokeRect(3, 3, cv.width - 6, cv.height - 6);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = `bold ${Math.round(30 * s)}px system-ui,sans-serif`;
+    ctx.fillText('COMMANDR SIGNA', 12 * s, 40 * s);
+    ctx.fillText(view.title, 12 * s, 76 * s);
+  }
+
+  if (layout) {
+    const t = layout.text;
+    glyphText(ctx, String(view.count), t.count.cx * s, t.count.cy * s, t.count.font_px * s, true);
+    glyphText(ctx, view.tempL.toFixed(1), t.temp_left.x * s, t.temp_left.cy * s, t.temp_left.font_px * s, false);
+    glyphText(ctx, `${Math.round(view.tempR)}°C`, t.temp_right.x * s, t.temp_right.cy * s, t.temp_right.font_px * s, false);
+    const hit = view.activeBtn && layout.buttons[view.activeBtn];
+    if (hit) {
+      ctx.fillStyle = 'rgba(255,255,255,0.275)';
+      ctx.fillRect(hit.x * s, hit.y * s, hit.w * s, hit.h * s);
+    }
+  } else {
+    glyphText(ctx, String(view.count), cv.width / 2, cv.height * 0.36, 30, true);
+    glyphText(ctx, view.tempL.toFixed(1), 18, cv.height - 24, 20, false);
+  }
+
+  // Overlay gelapnya sama dengan HD: AC lepas 248/255, layar tidak lit 224/255.
+  // Isi layar tetap digambar di bawahnya, jadi mati tidak terlihat seperti crash.
+  if (!view.ac) {
+    ctx.fillStyle = 'rgba(0,0,0,0.973)';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  } else if (!view.lit) {
+    ctx.fillStyle = 'rgba(0,0,0,0.878)';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  lcd.tex.needsUpdate = true;
+}
+
+function paintRackLcd(lcd, view) {
   const { ctx } = lcd;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#071a2b';
@@ -274,8 +397,27 @@ function paintLcd(lcd, view) {
   lcd.tex.needsUpdate = true;
 }
 
+function paintLcd(lcd, view) {
+  if (lcd.kind === 'pb') paintPbLcd(lcd, view);
+  else paintRackLcd(lcd, view);
+}
+
+// Koordinat u,v berasal dari UV hasil raycast, jadi hit-test memakai ukuran
+// texture asli (765x1024), bukan ukuran canvas.
+function hitTestLcd(lcd, u, v) {
+  const layout = pbLcdAsset.layout;
+  if (!layout || lcd.kind !== 'pb') return null;
+  const px = u * layout.texture.width;
+  const py = v * layout.texture.height;
+  for (const [id, r] of Object.entries(layout.buttons)) {
+    if (r.enabled && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return id;
+  }
+  return null;
+}
+
 // 4. Phonebanks (#1 & #2)
 const interactive = [];
+const screens = [];
 
 // Pose buka asli tersimpan di rotasi node pelican_case_lid (≈ -90°, bukan -1.45 rad).
 // Jadi saat model dipakai, engsel disetel lewat quaternion node itu, bukan sudut tetap.
@@ -297,7 +439,7 @@ function createPhonebank(x, z, label, on) {
   base.position.y = 0.04;
   g.add(base);
 
-  const lcd = makeLcd();
+  const lcd = makeLcd('pb');
   const scr = new THREE.Mesh(
     new THREE.PlaneGeometry(0.11, 0.08),
     new THREE.MeshBasicMaterial({ map: lcd.tex })
@@ -322,7 +464,9 @@ function createPhonebank(x, z, label, on) {
   return state;
 }
 const pb1 = createPhonebank(-0.34, -0.08, 'PB#1', true);
+pb1.unit = 'pb1';
 const pb2 = createPhonebank(0.34, -0.08, 'PB#2', false);
+pb2.unit = 'pb2';
 
 // --- Slice 1: model asli menggantikan placeholder, tanpa kehilangan fungsi ---
 // Placeholder tidak dihapus. Dia hanya disembunyikan setelah GLB terbukti siap,
@@ -356,6 +500,7 @@ function applyPhonebankModel(state) {
   state.lcd.tex.flipY = false;
   state.lcd.tex.needsUpdate = true;
   screen.material = new THREE.MeshBasicMaterial({ map: state.lcd.tex });
+  state.screenMesh = screen;
   state.base.visible = false;
   state.lid.visible = false;
   state.scr.visible = false;
@@ -370,6 +515,23 @@ function applyPhonebankModel(state) {
   state.lidOpenQuat = lid.quaternion.clone();
   state.model = model;
   interactive.push(model);
+
+  // LED power di panel depan, digeser ke kiri dari port AC. Kalau ditaruh
+  // tepat di port, klik untuk menarik colokan AC akan selalu kalah oleh tombol.
+  const led = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0055, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0x555555 })
+  );
+  led.position.set(0.090, 0.064, 0.118);
+  state.g.add(led);
+  state.led = led;
+
+  const consoleState = consoles[state.unit];
+  if (consoleState) {
+    consoleState.led = led;
+    consoleState.owner = state;
+    screens.push({ unit: state.unit, owner: state, mesh: screen, console: consoleState });
+  }
   setLidOpen(state, state.open);
   return true;
 }
@@ -381,6 +543,8 @@ new GLTFLoader().load(
     applyPhonebankModel(pb1);
     applyPhonebankModel(pb2);
     setupPlugs(gltf);
+    setupAcPlugs();
+    setupCords();
     // Port asli baru diketahui setelah model ada, jadi kabel dijahit ulang.
     rebuildCables();
   },
@@ -424,7 +588,7 @@ rackDoor.position.x = 0.29;
 rackDoorPivot.add(rackDoor);
 rackGroup.add(rackDoorPivot);
 
-const rackLcd = makeLcd();
+const rackLcd = makeLcd('rack');
 for (let i = 0; i < 5; i++) {
   const y = 0.14 + i * 0.22;
   const tray = box(0.48, 0.14, 0.56, i === 4 ? 0x1e293b : 0x475569);
@@ -456,13 +620,18 @@ const batHub = box(0.18, 0.05, 0.10, 0xe2e8f0);
 batHub.position.set(-1.56, 0.025, -0.26);
 scene.add(batHub);
 
-// 8. Cables (TubeGeometry). Plug LAN PB#1 bisa ditarik, sisanya statis.
+// 8. Cables (TubeGeometry)
+// Empat kabel yang ujungnya di phonebank dimodelkan sebagai cord: mesh-nya
+// persisten dan titik akhirnya mengikuti plug, jadi saat dicabut kabel tetap
+// terlihat tergeletak di meja, bukan hilang.
 const cableGroup = new THREE.Group();
 scene.add(cableGroup);
 
 // Satu-satunya sumber kebenaran untuk jalur kabel. Status UI, LCD, dan gambar
 // kabel semuanya membaca dari sini, jadi tidak ada flag ganda yang bisa beda.
-const cables = { power: true, lan1: true, lan2: true, rack: true, bat: true };
+const cables = { power: true, lan1: true, lan2: false, power2: false, rack: true, bat: true };
+
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 function makeTube(pts, r) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => (p.isVector3 ? p : new THREE.Vector3(...p))));
@@ -488,7 +657,6 @@ function portWorld(state, name) {
 // harus dipindah ke pose terpasang, kalau tidak semua colokan terlihat melayang.
 const INSERT_SECONDS = 0.25; // sama dengan durasi insert HD (klipnya sendiri 1,25 s)
 const plugs = [];
-let lanPlug = null;
 
 function setupPlugs(gltf) {
   const specs = [
@@ -501,23 +669,75 @@ function setupPlugs(gltf) {
       const node = owner.model ? findNode(owner.model, spec.node) : null;
       const clip = gltf.animations.find(c => c.name === spec.clip);
       if (!node || !clip || !clip.tracks.length) continue;
+      const flag = spec.node === 'cable_lan' ? (owner.unit === 'pb1' ? 'lan1' : 'lan2') : null;
+      const on = flag ? !!cables[flag] : true;
       const v = clip.tracks[0].values;
       const plug = {
         owner,
         node,
         port: spec.port,
+        flag,
         out: new THREE.Vector3(v[0], v[1], v[2]),
         ins: new THREE.Vector3(v[v.length - 3], v[v.length - 2], v[v.length - 1]),
-        draggable: owner === pb1 && spec.node === 'cable_lan',
-        t: 1,
-        animFrom: 1,
+        draggable: !!flag,
+        t: on ? 1 : 0,
+        animFrom: on ? 1 : 0,
         animTo: null,
         animT: 0,
+        cord: null,
       };
-      node.position.copy(plug.ins);
+      node.position.copy(on ? plug.ins : plug.out);
       plugs.push(plug);
-      if (plug.draggable) lanPlug = plug;
     }
+  }
+  for (const p of plugs) p.node.updateWorldMatrix(true, false);
+}
+
+// PB#2 tidak punya colokan AC di model (sama seperti HD, c_ac2 ujungnya
+// menggantung). Colokan AC dibuat sebagai mesh kecil supaya bisa ditarik juga.
+const AC_REST = {
+  pb1: new THREE.Vector3(-0.24, 0.012, 0.18),
+  pb2: new THREE.Vector3(0.56, 0.012, 0.19),
+};
+
+function makeAcPlug(owner) {
+  const group = new THREE.Group();
+  group.add(box(0.020, 0.012, 0.016, 0xf5c542));
+  const boot = box(0.011, 0.010, 0.010, 0x1e293b);
+  boot.position.set(0, 0, 0.013);
+  group.add(boot);
+  owner.g.add(group);
+  return group;
+}
+
+function setupAcPlugs() {
+  for (const owner of [pb1, pb2]) {
+    const port = portWorld(owner, 'port_power');
+    if (!port) continue;
+    owner.g.updateMatrixWorld(true);
+    const node = makeAcPlug(owner);
+    const flag = owner.unit === 'pb1' ? 'power' : 'power2';
+    const on = !!cables[flag];
+    // Plug duduk sedikit di depan soket supaya badan colokan tidak tenggelam ke case.
+    const ins = owner.g.worldToLocal(port.clone().add(v3(0, 0, 0.012)));
+    const out = owner.g.worldToLocal(AC_REST[owner.unit].clone());
+    const plug = {
+      owner,
+      node,
+      port: 'port_power',
+      flag,
+      synthetic: true,
+      draggable: true,
+      out,
+      ins,
+      t: on ? 1 : 0,
+      animFrom: on ? 1 : 0,
+      animTo: null,
+      animT: 0,
+      cord: null,
+    };
+    node.position.copy(on ? ins : out);
+    plugs.push(plug);
   }
   for (const p of plugs) p.node.updateWorldMatrix(true, false);
 }
@@ -543,23 +763,68 @@ function movePlugTo(plug, world) {
   plug.animTo = null;
 }
 
-// Kabel LAN PB#1 digambar ulang tiap plug bergerak, jadi mesh-nya persisten
-// dan tidak ikut dihapus saat "Cabut Semua".
-const lanCableMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(0x1e293b));
-cableGroup.add(lanCableMesh);
-let lanCableHot = false;
-const LAN_ROUTE = [
-  [0, 0.055, -0.40], [-0.16, 0.014, -0.34], [-0.36, 0.004, -0.30], [-0.56, 0.004, -0.16],
-  [-0.60, 0.010, 0.04], [-0.50, 0.022, 0.15], [-0.28, 0.032, 0.155],
+// Rute kabel. Titik terakhir sebelum plug adalah pendekatan di depan port,
+// jadi kabel memutari sisi luar case dan tidak menembus bodi.
+const LAN1_ROUTE = [
+  v3(0, 0.055, -0.40), v3(-0.16, 0.014, -0.34), v3(-0.36, 0.004, -0.30), v3(-0.56, 0.004, -0.16),
+  v3(-0.60, 0.010, 0.04), v3(-0.50, 0.022, 0.15), v3(-0.28, 0.032, 0.155),
+];
+const LAN2_ROUTE = [
+  v3(0.06, 0.055, -0.40), v3(0.24, 0.014, -0.34), v3(0.46, 0.004, -0.28),
+  v3(0.62, 0.004, -0.12), v3(0.64, 0.012, 0.04), v3(0.56, 0.026, 0.15),
+  v3(0.40, 0.034, 0.155),
+];
+const AC1_ROUTE = [
+  v3(-0.68, 0.025, -0.20), v3(-0.63, 0.010, -0.15), v3(-0.57, 0.006, -0.05),
+  v3(-0.56, 0.012, 0.06), v3(-0.47, 0.024, 0.135), v3(-0.26, 0.033, 0.145),
+  v3(-0.22, 0.024, 0.115),
+];
+// AC PB#2 datang dari strip yang sama dengan PB#1, jadi rutenya menyusuri
+// belakang case lalu memutari sisi kanan, bukan menumpang jalur LAN#2.
+const AC2_ROUTE = [
+  v3(-0.66, 0.024, -0.26), v3(-0.40, 0.010, -0.34), v3(0.10, 0.006, -0.36),
+  v3(0.52, 0.004, -0.30), v3(0.68, 0.006, -0.16), v3(0.72, 0.010, 0.04),
+  v3(0.64, 0.020, 0.14),
 ];
 
-function buildLanCable() {
-  const end = lanPlug ? plugWorldPos(lanPlug) : (portWorld(pb1, 'port_lan') || new THREE.Vector3(-0.34, 0.04, -0.18));
-  const pts = LAN_ROUTE.map(p => new THREE.Vector3(...p));
-  pts.push(end);
-  lanCableMesh.geometry.dispose();
-  lanCableMesh.geometry = makeTube(pts, 0.007);
-  lanCableMesh.material.color.setHex(lanCableHot ? 0x38bdf8 : 0x1e293b);
+const cords = [];
+
+function findPlug(owner, nodeName) {
+  return plugs.find(p => p.owner === owner && !p.synthetic && p.node.name === nodeName) || null;
+}
+
+function findAcPlug(owner) {
+  return plugs.find(p => p.owner === owner && p.synthetic) || null;
+}
+
+function setupCords() {
+  const defs = [
+    [findPlug(pb1, 'cable_lan'), 'lan1', LAN1_ROUTE, 0x1e293b, 0.007],
+    [findPlug(pb2, 'cable_lan'), 'lan2', LAN2_ROUTE, 0x1e293b, 0.007],
+    [findAcPlug(pb1), 'power', AC1_ROUTE, 0xfacc15, 0.005],
+    [findAcPlug(pb2), 'power2', AC2_ROUTE, 0xfacc15, 0.005],
+  ];
+  for (const [plug, key, route, color, radius] of defs) {
+    if (!plug) continue;
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(color));
+    cableGroup.add(mesh);
+    const cord = { key, plug, route, mesh, color, radius, hot: false };
+    plug.cord = cord;
+    cords.push(cord);
+  }
+  rebuildCords();
+}
+
+function rebuildCord(cord) {
+  const pts = cord.route.map(p => p.clone());
+  pts.push(plugWorldPos(cord.plug));
+  cord.mesh.geometry.dispose();
+  cord.mesh.geometry = makeTube(pts, cord.radius);
+  cord.mesh.material.color.setHex(cord.hot ? 0x38bdf8 : cord.color);
+}
+
+function rebuildCords() {
+  for (const cord of cords) rebuildCord(cord);
 }
 
 function rebuildCables() {
@@ -568,32 +833,13 @@ function rebuildCables() {
     cableGroup.remove(m);
   }
   staticCables.length = 0;
-  buildLanCable();
-
-  const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  // Port model menghadap +Z (depan), sedangkan sumber kabel ada di belakang.
-  // Jadi kabel dibelokkan lewat sisi luar case supaya masuk ke soket, bukan menembus bodi.
-  // Tanpa model, koordinat lama dipakai supaya cabut/sambung tetap jalan.
-  const pb1Pow = portWorld(pb1, 'port_power') || v3(-0.34, 0.04, -0.02);
-  const pb2Lan = portWorld(pb2, 'port_lan') || v3(0.34, 0.04, -0.18);
-  const inFrontOf = (p) => p.clone().add(v3(0, 0, 0.09));
-
-  if (cables.power) {
-    addCable([v3(-0.68, 0.025, -0.20), v3(-0.63, 0.010, -0.15), v3(-0.57, 0.006, -0.05),
-              v3(-0.56, 0.012, 0.06), v3(-0.47, 0.024, 0.135), v3(-0.26, 0.033, 0.145),
-              inFrontOf(pb1Pow), pb1Pow], 0xfacc15, 0.005);
-  }
-  if (cables.lan2) {
-    addCable([v3(0.06, 0.055, -0.40), v3(0.24, 0.014, -0.34), v3(0.46, 0.004, -0.28),
-              v3(0.62, 0.004, -0.12), v3(0.64, 0.012, 0.04), v3(0.56, 0.026, 0.15),
-              v3(0.40, 0.034, 0.155), inFrontOf(pb2Lan), pb2Lan], 0x1e293b, 0.007);
-  }
   if (cables.bat) {
     addCable([v3(-1.56, 0.02, -0.21), v3(-1.80, 0.02, -0.05), v3(-2.00, 0.10, 0.08)], 0x1e293b, 0.007);
   }
   if (cables.rack) {
     addCable([v3(0.10, 0.05, -0.38), v3(0.75, -0.68, -0.65), v3(1.40, -0.50, -0.35)], 0xfacc15, 0.005);
   }
+  rebuildCords();
 }
 rebuildCables();
 
@@ -603,38 +849,71 @@ const pointer = new THREE.Vector2();
 let dirty = true;
 
 // --- Sinyal & console state ---
-// Aturannya disalin dari examples/phonebank_commandr.manifest.json dan
-// rack_server.rs: state "on" punya timer temp 1,5 s (random walk), dan
-// signal.lost:ac_in memaksa state balik ke "off". HD menjalankan ini lewat
-// sc-core; Lite memakai versi kecil ini sampai sc-core dikompilasi ke WASM.
+// Aturannya disalin dari examples/phonebank_commandr.manifest.json,
+// main.rs (ConsoleState), dan rack_server.rs: state "on" punya timer temp
+// 1,5 s (random walk), dan signal.lost:ac_in mereset console ke default.
+// HD menjalankan ini lewat sc-core; Lite memakai versi kecil ini sampai
+// sc-core dikompilasi ke WASM.
 const SIGNAL_TICK_MS = 1500;
 const TEMP_WALK = {
   temp_l: { step: 0.4, min: 26, max: 31 },
   temp_r: { step: 1.0, min: 22, max: 27 },
 };
 
+function makeConsole(unit, title, lcd) {
+  return {
+    unit,
+    title,
+    lcd,
+    owner: null,
+    led: null,
+    on: false,
+    connected: 0,
+    // Suhu ada di world vars HD, bukan di ConsoleState, jadi tidak ikut reset
+    // saat AC lepas.
+    temp_l: 28.4,
+    temp_r: 24,
+    woken: false,
+    phonesOn: false,
+    displayOff: false,
+    wakeTimer: null,
+    powerOffTimer: null,
+    activeBtn: null,
+  };
+}
+
 const consoles = {
-  pb1: { unit: 'pb1', title: 'PB#1', lcd: pb1.lcd, on: true, connected: 20, temp_l: 28.4, temp_r: 24 },
-  pb2: { unit: 'pb2', title: 'PB#2', lcd: pb2.lcd, on: false, connected: 0, temp_l: 28.4, temp_r: 24 },
-  rack: { unit: 'rack', title: 'D5', lcd: rackLcd, on: true, connected: 20, temp_l: 28.4, temp_r: 24 },
+  pb1: Object.assign(makeConsole('pb1', 'PB#1', pb1.lcd), { on: true }),
+  pb2: makeConsole('pb2', 'PB#2', pb2.lcd),
+  rack: Object.assign(makeConsole('rack', 'D5', rackLcd), { on: true }),
 };
 
-// PB#2 belum punya kabel AC di scene ini, sama seperti kondisi awal HD
-// (c_ac2 baru terpasang di sumber, ujung ke unit masih menggantung).
 function acUp(unit) {
   if (unit === 'pb1') return cables.power;
+  if (unit === 'pb2') return cables.power2;
   if (unit === 'rack') return cables.rack;
   return false;
 }
 
-const lastAc = { pb1: true, pb2: false, rack: true };
+const lastAc = { pb1: cables.power, pb2: cables.power2, rack: cables.rack };
 
-// Cabut AC = signal.lost:ac_in -> state "off". Menyambung lagi tidak
-// menyalakan ulang sendiri; harus tekan Power, sama seperti HD.
+function resetConsole(c) {
+  c.on = false;
+  c.connected = 0;
+  c.woken = false;
+  c.phonesOn = false;
+  c.displayOff = false;
+  c.wakeTimer = null;
+  c.powerOffTimer = null;
+  c.activeBtn = null;
+}
+
+// Cabut AC = signal.lost:ac_in -> ConsoleState::default() di HD. Menyambung
+// lagi tidak menyalakan ulang sendiri; harus tekan LED power, sama seperti HD.
 function refreshSignalLoss() {
   for (const c of Object.values(consoles)) {
     const ac = acUp(c.unit);
-    if (lastAc[c.unit] && !ac) c.on = false;
+    if (lastAc[c.unit] && !ac) resetConsole(c);
     lastAc[c.unit] = ac;
   }
 }
@@ -654,10 +933,70 @@ function refreshConsoles() {
       count: c.connected,
       tempL: c.temp_l,
       tempR: c.temp_r,
-      lit: ac && c.on,
+      lit: ac && c.on && !c.displayOff,
       ac,
+      activeBtn: c.activeBtn,
     });
   }
+}
+
+let ledBlinkOn = true;
+
+function updateLeds() {
+  for (const c of Object.values(consoles)) {
+    if (!c.led) continue;
+    let color = 0x555555;
+    if (acUp(c.unit) && c.on) {
+      if (c.woken) color = 0x268cff;
+      else if (c.wakeTimer != null) color = ledBlinkOn ? 0x33d9ff : 0x143f59;
+      else color = 0x1aff40;
+    }
+    c.led.material.color.setHex(color);
+  }
+}
+
+function consolePhase(c) {
+  if (!acUp(c.unit)) return 'NO AC';
+  if (!c.on) return 'OFF';
+  if (c.powerOffTimer != null) return 'SHUTTING DOWN...';
+  if (c.wakeTimer != null) return 'WAKING...';
+  if (c.displayOff) return 'DISP OFF';
+  if (c.phonesOn) return 'PHONES ON';
+  if (c.woken) return 'BLUE LED (READY)';
+  return 'STANDBY';
+}
+
+function syncStatusUi() {
+  const pb1On = acUp('pb1') && consoles.pb1.on;
+  const pb2On = acUp('pb2') && consoles.pb2.on;
+  const rackOn = acUp('rack') && consoles.rack.on;
+  const onOff = (flag) => (flag ? 'Terhubung' : 'Terputus');
+  const temp = (c) => `Suhu ${c.temp_l.toFixed(1)}/${Math.round(c.temp_r)}°C`;
+
+  document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
+  document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
+  document.getElementById('dot-rack').className = 'dot ' + (rackOn ? 'ok' : 'off');
+  document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
+  document.getElementById('rack-cnt').textContent = rackOn ? '1/5' : '0/5';
+  document.getElementById('cable-summary').textContent =
+    `AC PB#1: ${cables.power ? 'Terpasang' : 'Dicabut'} · PB#2: ${cables.power2 ? 'Terpasang' : 'Dicabut'}`;
+  document.getElementById('detail-lines').innerHTML =
+    `PB#1: ${consolePhase(consoles.pb1)} | Conn: ${consoles.pb1.connected} | ${temp(consoles.pb1)}<br>` +
+    `PB#2: ${consolePhase(consoles.pb2)} | Conn: ${consoles.pb2.connected} | ${temp(consoles.pb2)}<br>` +
+    `LAN PB#1: ${onOff(cables.lan1)} · PB#2: ${onOff(cables.lan2)}<br>` +
+    `Rack: ${rackOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
+    `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
+
+  batLed.material.color.setHex(cables.bat ? 0xef4444 : 0x450a0a);
+  const powerBtn = document.getElementById('btn-power');
+  powerBtn.disabled = !acUp('pb1');
+  powerBtn.title = acUp('pb1')
+    ? 'Nyalakan atau matikan console PB#1 dan rack'
+    : 'Kabel power PB#1 tercabut, sambungkan dulu lewat Auto-Wire';
+  powerBtn.classList.toggle('active', pb1On);
+  updateLeds();
+  refreshConsoles();
+  dirty = true;
 }
 
 setInterval(() => {
@@ -670,48 +1009,197 @@ setInterval(() => {
   if (changed) syncStatusUi();
 }, SIGNAL_TICK_MS);
 
-function syncStatusUi() {
-  const pb1Ac = acUp('pb1');
-  const pb1On = pb1Ac && consoles.pb1.on;
-  const pb2Ac = acUp('pb2');
-  const pb2On = pb2Ac && consoles.pb2.on;
-  const rackOn = acUp('rack') && consoles.rack.on;
-  const phase = (ac, on) => (!ac ? 'NO AC' : on ? 'ON' : 'OFF');
-
-  document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
-  document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
-  document.getElementById('dot-rack').className = 'dot ' + (rackOn ? 'ok' : 'off');
-  document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
-  document.getElementById('rack-cnt').textContent = rackOn ? '1/5' : '0/5';
-  document.getElementById('cable-summary').textContent =
-    `Kabel Power: ${cables.power ? 'Terpasang' : 'Dicabut'} | LAN: ${cables.lan1 ? 'Terpasang' : 'Dicabut'}`;
-  document.getElementById('detail-lines').innerHTML =
-    `PB#1: ${phase(pb1Ac, consoles.pb1.on)} | Conn: ${consoles.pb1.connected} | Suhu ${consoles.pb1.temp_l.toFixed(1)}/${Math.round(consoles.pb1.temp_r)}°C<br>` +
-    `PB#2: ${phase(pb2Ac, consoles.pb2.on)} | Conn: ${consoles.pb2.connected}<br>` +
-    `LAN PB#1: ${cables.lan1 ? 'Terhubung' : 'Terputus'}<br>` +
-    `Rack: ${rackOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
-    `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
-
-  batLed.material.color.setHex(cables.bat ? 0xef4444 : 0x450a0a);
-  const powerBtn = document.getElementById('btn-power');
-  powerBtn.disabled = !pb1Ac;
-  powerBtn.title = pb1Ac
-    ? 'Nyalakan atau matikan console PB#1 dan rack'
-    : 'Kabel power tercabut, sambungkan dulu lewat Auto-Wire';
-  powerBtn.classList.toggle('active', pb1On);
-  refreshConsoles();
-  dirty = true;
+// Timer wake/power-off HD berdurasi 2 s dan hanya berjalan saat console hidup.
+function tickConsoleTimers(dt) {
+  let changed = false;
+  for (const c of Object.values(consoles)) {
+    if (!acUp(c.unit) || !c.on) continue;
+    if (c.wakeTimer != null) {
+      c.wakeTimer -= dt;
+      if (c.wakeTimer <= 0) {
+        c.wakeTimer = null;
+        c.woken = true;
+        changed = true;
+      }
+    }
+    if (c.powerOffTimer != null) {
+      c.powerOffTimer -= dt;
+      if (c.powerOffTimer <= 0) {
+        c.powerOffTimer = null;
+        c.phonesOn = false;
+        c.connected = 0;
+        c.woken = false;
+        c.wakeTimer = null;
+        changed = true;
+      }
+    }
+  }
+  if (changed) syncStatusUi();
 }
 
-// --- Slice 2: tarik plug LAN ---
-// Semantik mengikuti HD: klik dalam radius 3,5 cm dari plug melepas colokan,
-// plug ikut kursor di bidang datar, lalu masuk lagi kalau dilepas dekat soket.
+setInterval(() => {
+  const busy = Object.values(consoles).some(c => c.wakeTimer != null || c.powerOffTimer != null);
+  if (!busy) return;
+  tickConsoleTimers(0.1);
+  updateLeds();
+  dirty = true;
+}, 100);
+
+setInterval(() => {
+  const blinking = Object.values(consoles).some(c => acUp(c.unit) && c.on && c.wakeTimer != null);
+  if (!blinking) return;
+  ledBlinkOn = !ledBlinkOn;
+  updateLeds();
+  dirty = true;
+}, 250);
+
+// --- Tarik plug + layar sentuh ---
+// Semantik drag mengikuti HD: klik dalam radius 3,5 cm dari plug melepas
+// colokan, plug ikut kursor di bidang datar, lalu masuk lagi kalau dilepas
+// dekat soket. Layar mengikuti inspect mode HD: klik pertama fokus kamera,
+// klik berikutnya menekan tombol di layar.
 const PLUG_PICK_RADIUS = 0.035;
 const SOCKET_SNAP_RADIUS = 0.07;
 const MIN_DRAG_Y = 0.012;
+const FOCUS_HINT = 'Klik tombol di layar. Esc untuk keluar dari fokus.';
 const dragPlane = new THREE.Plane();
 const dragPoint = new THREE.Vector3();
 let plugDrag = null;
+let focusedScreen = null;
+let savedView = null;
+let hintTimer = 0;
+
+function showHint(text, ms = 0) {
+  const el = document.getElementById('lite-hint');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(hintTimer);
+  if (ms > 0) {
+    hintTimer = setTimeout(() => {
+      if (focusedScreen) showHint(FOCUS_HINT);
+      else el.classList.remove('show');
+    }, ms);
+  }
+}
+
+function hideHint() {
+  clearTimeout(hintTimer);
+  document.getElementById('lite-hint').classList.remove('show');
+}
+
+function focusScreen(scr) {
+  if (!focusedScreen) savedView = { pos: camera.position.clone(), target: controls.target.clone() };
+  focusedScreen = scr;
+  const center = scr.mesh.getWorldPosition(new THREE.Vector3());
+  // Posisi ini sama dengan inspect HD: jarak 0,22 m, pitch 1,38 rad, yaw 0.
+  camera.position.set(center.x, center.y + 0.216, center.z + 0.041);
+  controls.target.copy(center);
+  controls.update();
+  showHint(FOCUS_HINT);
+  dirty = true;
+}
+
+function unfocusScreen(restore = true) {
+  if (!focusedScreen) return;
+  focusedScreen = null;
+  if (restore && savedView) {
+    camera.position.copy(savedView.pos);
+    controls.target.copy(savedView.target);
+    controls.update();
+  }
+  savedView = null;
+  hideHint();
+  dirty = true;
+}
+
+function pickScreen(ray) {
+  const meshes = screens.filter(s => s.owner.open).map(s => s.mesh);
+  if (!meshes.length) return null;
+  const hits = raycaster.intersectObjects(meshes, false);
+  return hits[0] || null;
+}
+
+function applyConsoleTouchAction(c, btn) {
+  switch (btn) {
+    case 'wake':
+      if (!c.woken && c.wakeTimer == null) c.wakeTimer = 2.0;
+      break;
+    case 'power_on':
+      if (c.woken && !c.phonesOn && c.powerOffTimer == null) c.phonesOn = true;
+      break;
+    case 'connect':
+      if (c.phonesOn) c.connected = Math.min(99, c.connected + 1);
+      break;
+    case 'disconnect':
+      c.connected = 0;
+      break;
+    case 'power_off':
+      if ((c.phonesOn || c.woken) && c.powerOffTimer == null) c.powerOffTimer = 2.0;
+      break;
+    case 'display_off':
+      c.displayOff = true;
+      break;
+  }
+}
+
+function tapScreen(scr, uv) {
+  const c = scr.console;
+  const ac = acUp(c.unit);
+
+  // Tap layar gelap menyalakan display lagi, sama seperti cabang HD sebelum hit_test.
+  if (ac && c.on && c.displayOff) {
+    c.displayOff = false;
+    syncStatusUi();
+    return;
+  }
+  const btn = hitTestLcd(c.lcd, uv.x, uv.y);
+  if (!btn) return;
+  if (!ac) {
+    showHint(`${c.title} belum dapat AC. Colok kabel power di depan case.`, 2600);
+    return;
+  }
+  if (!c.on) {
+    showHint(`Layar ${c.title} standby. Tekan LED power di depan case.`, 2600);
+    return;
+  }
+  c.activeBtn = btn;
+  applyConsoleTouchAction(c, btn);
+  syncStatusUi();
+  setTimeout(() => {
+    if (c.activeBtn !== btn) return;
+    c.activeBtn = null;
+    syncStatusUi();
+  }, 150);
+}
+
+function pressConsolePower(c) {
+  if (!acUp(c.unit)) {
+    showHint(`${c.title} belum dapat AC. Colok kabel power di depan case.`, 2600);
+    return;
+  }
+  if (c.on && c.displayOff) {
+    c.displayOff = false;
+  } else if (c.on) {
+    resetConsole(c);
+  } else {
+    c.on = true;
+  }
+  syncStatusUi();
+}
+
+function pickConsoleLed(ray) {
+  let best = null;
+  let bestD = 0.018;
+  for (const c of Object.values(consoles)) {
+    if (!c.led || (c.owner && !c.owner.open)) continue;
+    const p = c.led.getWorldPosition(new THREE.Vector3());
+    const proj = p.clone().sub(ray.origin).dot(ray.direction);
+    if (proj <= 0) continue;
+    const d = ray.origin.clone().addScaledVector(ray.direction, proj).distanceTo(p);
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best;
+}
 
 function updatePointerFromEvent(e) {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -737,8 +1225,12 @@ function beginPlugDrag(plug, e) {
   plugDrag = { plug };
   plug.animTo = null;
   plug.t = 0;
-  lanCableHot = true; // kabel yang sedang dipegang ditandai, sama seperti tint seleksi di HD
-  cables.lan1 = false; // tercabut begitu ditarik, sama seperti disconnect() di HD
+  if (plug.flag) cables[plug.flag] = false;
+  if (plug.cord) {
+    plug.cord.hot = true; // kabel yang sedang dipegang ditandai, sama seperti tint seleksi di HD
+    rebuildCord(plug.cord);
+  }
+  refreshSignalLoss();
   controls.enabled = false; // kalau tidak, kamera ikut berputar saat kabel ditarik
   try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer sudah tidak aktif */ }
   syncStatusUi();
@@ -749,29 +1241,48 @@ function movePlugDrag() {
   if (!raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
   if (dragPoint.y < MIN_DRAG_Y) dragPoint.y = MIN_DRAG_Y;
   movePlugTo(plugDrag.plug, dragPoint);
-  buildLanCable();
+  if (plugDrag.plug.cord) rebuildCord(plugDrag.plug.cord);
   dirty = true;
 }
 
 function endPlugDrag(e) {
   if (!plugDrag) return;
   const plug = plugDrag.plug;
+  updatePointerFromEvent(e);
+  raycaster.setFromCamera(pointer, camera);
   const sock = portWorld(plug.owner, plug.port);
-  // Diukur ulang, bukan pakai cache: klik plug tanpa menggeser juga harus tersambung lagi.
-  const snap = !!sock && plugWorldPos(plug).distanceTo(sock) <= SOCKET_SNAP_RADIUS;
+  // HD memakai jarak 3D *atau* jarak sinar ke soket: plug yang diseret di
+  // bidang menghadap kamera bisa lebih jauh dari soket, padahal kursornya tepat
+  // di atas soket. Tanpa jarak sinar, snap gagal di sudut kamera miring.
+  let snap = false;
+  if (sock) {
+    const d3 = plugWorldPos(plug).distanceTo(sock);
+    const proj = sock.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
+    const dRay = proj > 0
+      ? raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, proj).distanceTo(sock)
+      : Infinity;
+    snap = Math.min(d3, dRay) <= SOCKET_SNAP_RADIUS;
+  }
   plugDrag = null;
-  lanCableHot = false;
+  if (plug.cord) plug.cord.hot = false;
   controls.enabled = true;
   try { canvas.releasePointerCapture(e.pointerId); } catch { /* belum sempat di-capture */ }
   if (snap) {
-    plug.animFrom = plug.t;
+    // Mulai animasi dari titik terdekat di garis out-ins, supaya plug yang
+    // dilepas dekat soket tidak melompat ke pose tercabut dulu.
+    const dir = plug.ins.clone().sub(plug.out);
+    const denom = dir.lengthSq();
+    plug.animFrom = denom > 1e-9
+      ? THREE.MathUtils.clamp(plug.node.position.clone().sub(plug.out).dot(dir) / denom, 0, 1)
+      : 0;
+    plug.t = plug.animFrom;
     plug.animTo = 1;
     plug.animT = 0;
-    cables.lan1 = true;
+    if (plug.flag) cables[plug.flag] = true;
+    refreshSignalLoss();
   }
+  if (plug.cord) rebuildCord(plug.cord);
   syncStatusUi();
-  buildLanCable();
-  dirty = true;
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -786,6 +1297,25 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
+  // Layar sebelum lid: klik layar memfokuskan kamera, bukan menutup case.
+  const screenHit = pickScreen(raycaster.ray);
+  if (screenHit) {
+    const scr = screens.find(s => s.mesh === screenHit.object);
+    if (!scr) return;
+    if (focusedScreen !== scr) {
+      focusScreen(scr);
+      return;
+    }
+    if (screenHit.uv) tapScreen(scr, screenHit.uv);
+    return;
+  }
+
+  const ledTarget = pickConsoleLed(raycaster.ray);
+  if (ledTarget) {
+    pressConsolePower(ledTarget);
+    return;
+  }
+
   // recursive + telusuri induk: model GLB bertingkat, userData tidak selalu di mesh terdalam
   const hits = raycaster.intersectObjects(interactive, true);
   if (hits.length > 0) {
@@ -796,6 +1326,8 @@ canvas.addEventListener('pointerdown', (e) => {
       node = node.parent;
     }
     if (!st) return;
+    // Klik case/pintu rack keluar dari mode fokus, jadi kamera balik ke tampilan sebelumnya.
+    unfocusScreen();
     if (st.type === 'pb') {
       setLidOpen(st, !st.open);
     } else if (st.type === 'rack') {
@@ -803,6 +1335,8 @@ canvas.addEventListener('pointerdown', (e) => {
       st.doorPivot.rotation.y = st.open ? -1.55 : 0;
       syncStatusUi();
     }
+  } else {
+    unfocusScreen();
   }
 });
 
@@ -827,27 +1361,36 @@ document.getElementById('info-toggle').onclick = () => document.getElementById('
 document.getElementById('status-toggle').onclick = () => document.getElementById('status-body').classList.toggle('collapsed');
 
 document.getElementById('btn-autowire').onclick = () => {
-  Object.assign(cables, { power: true, lan1: true, lan2: true, rack: true, bat: true });
+  Object.assign(cables, { power: true, lan1: true, lan2: true, power2: true, rack: true, bat: true });
   // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
+  // PB#2 tidak ikut dinyalakan: di HD unit itu tetap butuh tombol power sendiri.
   consoles.pb1.on = true;
   consoles.rack.on = true;
+  refreshSignalLoss();
   setAllPlugs(1);
   rebuildCables();
   syncStatusUi();
 };
 document.getElementById('btn-unplug').onclick = () => {
-  Object.assign(cables, { power: false, lan1: false, lan2: false, rack: false, bat: false });
+  Object.assign(cables, { power: false, lan1: false, lan2: false, power2: false, rack: false, bat: false });
   setAllPlugs(0);
-  refreshSignalLoss(); // signal.lost:ac_in mematikan console yang kehilangan AC
+  refreshSignalLoss(); // signal.lost:ac_in mereset console yang kehilangan AC
   rebuildCables();
   syncStatusUi();
 };
 document.getElementById('btn-power').onclick = () => {
   if (!acUp('pb1')) return; // transisi power_btn di manifest mensyaratkan ac_in link_up
-  const next = !consoles.pb1.on;
-  // perform_toggle_power di HD menyalakan/mematikan PB#1 dan unit rack sekaligus.
-  consoles.pb1.on = next;
-  consoles.rack.on = next;
+  // perform_toggle_power di HD menyalakan/mematikan PB#1 dan unit rack sekaligus,
+  // tetapi tiap unit tetap dicek AC-nya sendiri.
+  const toggle = (unit) => {
+    const c = consoles[unit];
+    if (!acUp(unit)) return;
+    if (c.on && c.displayOff) c.displayOff = false;
+    else if (c.on) resetConsole(c);
+    else c.on = true;
+  };
+  toggle('pb1');
+  toggle('rack');
   syncStatusUi();
 };
 document.getElementById('btn-hd').onclick = () => {
@@ -870,6 +1413,7 @@ const presets = {
 document.getElementById('cam-preset').onchange = (e) => {
   const p = presets[e.target.value];
   if (!p) return;
+  unfocusScreen(false);
   camera.position.set(...p[0]);
   controls.target.set(...p[1]);
   controls.update();
@@ -888,9 +1432,88 @@ document.getElementById('btn-panduan').onclick = openGuide;
 document.getElementById('guide-close').onclick = () => modal.classList.remove('open');
 modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('open'); };
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') modal.classList.remove('open');
+  if (e.key === 'Escape') {
+    if (modal.classList.contains('open')) modal.classList.remove('open');
+    else unfocusScreen();
+  }
   if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hidden-ui');
 });
+
+// Hook uji otomatis: memetakan UV layar ke koordinat klik dan membuka state
+// tanpa DevTools. Tidak dipakai oleh UI.
+function surfacePointAtUv(mesh, u, v) {
+  mesh.updateWorldMatrix(true, false);
+  const g = mesh.geometry;
+  const pos = g.attributes.position;
+  const uvAttr = g.attributes.uv;
+  if (!uvAttr) return null;
+  const index = g.index;
+  const count = index ? index.count : pos.count;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i + 2 < count; i += 3) {
+    const ia = index ? index.getX(i) : i;
+    const ib = index ? index.getX(i + 1) : i + 1;
+    const ic = index ? index.getX(i + 2) : i + 2;
+    const ua = uvAttr.getX(ia), va = uvAttr.getY(ia);
+    const ub = uvAttr.getX(ib), vb = uvAttr.getY(ib);
+    const uc = uvAttr.getX(ic), vc = uvAttr.getY(ic);
+    const d = (vb - vc) * (ua - uc) + (uc - ub) * (va - vc);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((vb - vc) * (u - uc) + (uc - ub) * (v - vc)) / d;
+    const l2 = ((vc - va) * (u - uc) + (ua - uc) * (v - vc)) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+    a.fromBufferAttribute(pos, ia);
+    b.fromBufferAttribute(pos, ib);
+    c.fromBufferAttribute(pos, ic);
+    return a.multiplyScalar(l1).addScaledVector(b, l2).addScaledVector(c, l3).applyMatrix4(mesh.matrixWorld);
+  }
+  return null;
+}
+
+function toClient(point) {
+  const ndc = point.clone().project(camera);
+  return [
+    (ndc.x * 0.5 + 0.5) * window.innerWidth,
+    (-ndc.y * 0.5 + 0.5) * window.innerHeight,
+    ndc.z < 1,
+  ];
+}
+
+window.__lite = {
+  scene, camera, controls, consoles, cables, plugs, cords, screens,
+  focus: () => focusedScreen,
+  uiPoint(unit, u, v) {
+    const scr = screens.find(s => s.unit === unit);
+    const p = scr && surfacePointAtUv(scr.mesh, u, v);
+    return p ? toClient(p) : null;
+  },
+  buttonPoint(unit, id) {
+    const layout = pbLcdAsset.layout;
+    const r = layout && layout.buttons[id];
+    if (!r) return null;
+    return this.uiPoint(
+      unit,
+      (r.x + r.w / 2) / layout.texture.width,
+      (r.y + r.h / 2) / layout.texture.height
+    );
+  },
+  plugPoint(unit, port) {
+    const plug = plugs.find(p => p.owner.unit === unit && p.port === port && p.draggable);
+    return plug ? toClient(plugWorldPos(plug)) : null;
+  },
+  portPoint(unit, port) {
+    const owner = unit === 'pb1' ? pb1 : unit === 'pb2' ? pb2 : null;
+    const p = owner ? portWorld(owner, port) : null;
+    return p ? toClient(p) : null;
+  },
+  ledPoint(unit) {
+    const c = consoles[unit];
+    return c && c.led ? toClient(c.led.getWorldPosition(new THREE.Vector3())) : null;
+  },
+};
 
 syncStatusUi();
 
@@ -911,7 +1534,7 @@ function loop(now) {
     inserting = true;
   }
   if (inserting) {
-    buildLanCable();
+    rebuildCords();
     dirty = true;
   }
   if (dirty) {
