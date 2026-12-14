@@ -41,7 +41,8 @@ Empat slice sudah masuk `main`:
 | `a5243ec` | kabel USB3 & USB-C PB#1/PB#2 bisa dicabut-pasang lewat koridor tengah tanpa menyilang LAN |
 | `3e9b850` | layar rak memakai aset HD `ui_bg_rack.png` + `ui_layout_rack.json`, kabinet berongga, fokus & tombol sentuh |
 | `c690f6f` | laptop ROG Strix G16 asli (`rog_strix_g16.glb`), 5 fase daya/LAN, tombol power/LED fisik, dan plug DC/LAN GLB |
-| slice ini | rak server 5 tray asli (`rack_server_single.glb`), animasi pintu depan/belakang & tarik tray (`0.34 m`), serta 5 unit console + LCD (`rack_d1`..`rack_d5`) |
+| `c4ac8b4` | rak server 5 tray asli (`rack_server_single.glb`), animasi pintu depan/belakang & tarik tray (`0.34 m`), serta 5 unit console + LCD (`rack_d1`..`rack_d5`) |
+| slice ini | fisika kabel Verlet JS ringan (gravitasi, constraint jarak, tabrakan meja, tidur saat diam) |
 
 Yang sudah jalan di Lite:
 
@@ -59,8 +60,7 @@ Yang sudah jalan di Lite:
 - Laptop ROG Strix G16 memakai `rog_strix_g16.glb` (dimuat setelah `phonebank_web.glb`), tombol power + LED fisik (`OffBatteryLow` -> `LowBatteryFlash` 2,2 s -> `BootLoading` 4,0 s -> `NoConnection` / `OnlineReady` dengan `laptop_display.jpg`), serta kabel DC (`plug_dc_barrel.glb`) dan RJ45 (`plug_rj45.glb`) yang bisa dicabut-pasang.
 - Suhu jalan tiap 1,5 s (random walk `temp_l` 26..31 langkah 0,4; `temp_r` 22..27 langkah 1,0).
 - `signal.lost:ac_in` mereset console ke default. LAN tidak mematikan layar, hanya AC.
-- Auto-Wire menyambung semua kabel lalu menyalakan PB#1 + rack. PB#2 tetap harus ditekan
-  tombol power-nya sendiri, sama seperti HD.
+- Kabel plug memakai integrator Verlet JS minimal (sementara sebelum `sc-core` WASM): gravitasi, constraint jarak, pantulan/lantai meja `y >= 0.008`, dan otomatis berhenti saat konvergen agar GPU tetap 0% ketika diam.
 
 ## Detail yang mudah salah
 
@@ -122,11 +122,9 @@ Urutan uji yang sudah dijalankan:
 
 ## Sisa pekerjaan (urutan yang masuk akal)
 
-1. **Fisika kabel**: Lite memakai `CatmullRomCurve3` tetap, HD memakai Verlet. Kalau perlu
-   kabel jatuh dan menumpuk, ganti `rebuildCord` dengan simulasi titik.
-2. **State layer**: sekarang JS kecil yang meniru `sc-core`. Rencana jangka panjang: kompilasi
+1. **State layer**: sekarang JS kecil yang meniru `sc-core`. Rencana jangka panjang: kompilasi
    `sc-core` ke WASM supaya aturan state tidak ditulis dua kali.
-3. **Kamera fokus**: belum membatasi orbit saat fokus. Kalau user memutar kamera, layar bisa
+2. **Kamera fokus**: belum membatasi orbit saat fokus. Kalau user memutar kamera, layar bisa
    keluar dari bingkai. Bisa ditambahkan clamp atau nonaktifkan orbit selama fokus.
 
 ## Aturan kerja repo

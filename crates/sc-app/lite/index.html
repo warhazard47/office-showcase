@@ -1228,6 +1228,7 @@ function setAllPlugs(target) {
     plug.animTo = target;
     plug.animT = 0;
   }
+  wakeVerlet();
 }
 
 function plugWorldPos(plug) {
@@ -1335,7 +1336,7 @@ function setupLaptopPlugs() {
 
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(d.color));
     cableGroup.add(mesh);
-    const cord = { key: d.key, plug, route: d.route, mesh, color: d.color, radius: d.radius, hot: false };
+    const cord = { key: d.key, plug, route: d.route, mesh, color: d.color, radius: d.radius, hot: false, verlet: null };
     plug.cord = cord;
     cords.push(cord);
 
@@ -1351,10 +1352,107 @@ function setupLaptopPlugs() {
       (err) => console.warn(`[lite] ${d.url} gagal dimuat, plug cadangan dipakai`, err)
     );
   }
+  wakeVerlet();
   rebuildCords();
 }
 
 const cords = [];
+
+// Simulator Verlet JS minimal (sementara sampai sc-core dikompilasi ke WASM):
+// gravitasi, constraint jarak, dan tabrakan permukaan meja (VERLET_FLOOR_Y).
+const VERLET_NODES = 12;
+const VERLET_FLOOR_Y = 0.008;
+let verletActive = false;
+
+function wakeVerlet() {
+  verletActive = true;
+}
+
+function ensureVerletCord(cord) {
+  if (cord.verlet) return cord.verlet;
+  const basePts = cord.route.map((p) => p.clone());
+  basePts.push(plugWorldPos(cord.plug));
+  const curve = new THREE.CatmullRomCurve3(basePts);
+  const pts = curve.getPoints(VERLET_NODES - 1);
+  const prev = pts.map((p) => p.clone());
+  const restXz = pts.map((p) => [p.x, p.z]);
+  const segLen = Math.max(0.012, (curve.getLength() / (VERLET_NODES - 1)) * 1.02);
+  cord.verlet = { pts, prev, restXz, segLen };
+  return cord.verlet;
+}
+
+function stepVerletCord(cord, dt) {
+  const v = ensureVerletCord(cord);
+  const { pts, prev, restXz, segLen } = v;
+  const n = pts.length;
+  const stepDt = Math.min(dt, 0.033);
+  const gStep = -9.8 * stepDt * stepDt;
+  const damping = 0.82;
+  let maxMove = 0;
+
+  pts[0].copy(cord.route[0]);
+  prev[0].copy(pts[0]);
+  pts[n - 1].copy(plugWorldPos(cord.plug));
+  prev[n - 1].copy(pts[n - 1]);
+
+  for (let i = 1; i < n - 1; i++) {
+    const p = pts[i];
+    const o = prev[i];
+    const vx = (p.x - o.x) * damping;
+    const vy = (p.y - o.y) * damping;
+    const vz = (p.z - o.z) * damping;
+    o.copy(p);
+    p.x += vx;
+    p.y += vy + gStep;
+    p.z += vz;
+    if (i < n - 4) {
+      // Jaga rute belakang tetap mengitari bodi case agar kabel tidak memotong case.
+      p.x += (restXz[i][0] - p.x) * 0.08;
+      p.z += (restXz[i][1] - p.z) * 0.08;
+    }
+  }
+
+  for (let iter = 0; iter < 5; iter++) {
+    pts[0].copy(cord.route[0]);
+    pts[n - 1].copy(plugWorldPos(cord.plug));
+    for (let i = 0; i < n - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dz = b.z - a.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 1e-6) continue;
+      const diff = (dist - segLen) / dist;
+      const wA = i === 0 ? 0 : 0.5;
+      const wB = i + 1 === n - 1 ? 0 : 0.5;
+      const wSum = wA + wB;
+      if (wSum === 0) continue;
+      const sA = diff * (wA / wSum);
+      const sB = diff * (wB / wSum);
+      a.x += dx * sA; a.y += dy * sA; a.z += dz * sA;
+      b.x -= dx * sB; b.y -= dy * sB; b.z -= dz * sB;
+    }
+    for (let i = 1; i < n - 1; i++) {
+      if (pts[i].y < VERLET_FLOOR_Y) pts[i].y = VERLET_FLOOR_Y;
+    }
+  }
+
+  for (let i = 1; i < n - 1; i++) {
+    const move = pts[i].distanceTo(prev[i]);
+    if (move > maxMove) maxMove = move;
+  }
+  return maxMove;
+}
+
+function stepAllVerlet(dt) {
+  let maxMove = 0;
+  for (const cord of cords) {
+    const m = stepVerletCord(cord, dt);
+    if (m > maxMove) maxMove = m;
+  }
+  return maxMove;
+}
 
 function findPlug(owner, nodeName) {
   return plugs.find(p => p.owner === owner && !p.synthetic && p.node.name === nodeName) || null;
@@ -1397,18 +1495,20 @@ function setupCords() {
     if (!plug) continue;
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat(color));
     cableGroup.add(mesh);
-    const cord = { key, plug, route, mesh, color, radius, hot: false };
+    const cord = { key, plug, route, mesh, color, radius, hot: false, verlet: null };
     plug.cord = cord;
     cords.push(cord);
   }
+  wakeVerlet();
   rebuildCords();
 }
 
 function rebuildCord(cord) {
-  const pts = cord.route.map(p => p.clone());
-  pts.push(plugWorldPos(cord.plug));
+  const v = ensureVerletCord(cord);
+  v.pts[0].copy(cord.route[0]);
+  v.pts[v.pts.length - 1].copy(plugWorldPos(cord.plug));
   cord.mesh.geometry.dispose();
-  cord.mesh.geometry = makeTube(pts, cord.radius);
+  cord.mesh.geometry = makeTube(v.pts, cord.radius);
   cord.mesh.material.color.setHex(cord.hot ? 0x38bdf8 : cord.color);
 }
 
@@ -1915,6 +2015,7 @@ function beginPlugDrag(plug, e) {
     plug.cord.hot = true; // kabel yang sedang dipegang ditandai, sama seperti tint seleksi di HD
     rebuildCord(plug.cord);
   }
+  wakeVerlet();
   refreshSignalLoss();
   controls.enabled = false; // kalau tidak, kamera ikut berputar saat kabel ditarik
   try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer sudah tidak aktif */ }
@@ -1926,6 +2027,7 @@ function movePlugDrag() {
   if (!raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
   if (dragPoint.y < MIN_DRAG_Y) dragPoint.y = MIN_DRAG_Y;
   movePlugTo(plugDrag.plug, dragPoint);
+  wakeVerlet();
   if (plugDrag.plug.cord) rebuildCord(plugDrag.plug.cord);
   dirty = true;
 }
@@ -1967,6 +2069,7 @@ function endPlugDrag(e) {
     refreshSignalLoss();
   }
   if (plug.cord) rebuildCord(plug.cord);
+  wakeVerlet();
   syncStatusUi();
 }
 
@@ -2264,9 +2367,13 @@ function loop(now) {
     if (k >= 1) plug.animTo = null;
     inserting = true;
   }
-  if (inserting) {
+  if (inserting || verletActive || plugDrag) {
+    const maxMove = stepAllVerlet(dt);
     rebuildCords();
     dirty = true;
+    if (!inserting && !plugDrag && maxMove < 0.00035) {
+      verletActive = false;
+    }
   }
 
   // Animasi pintu & tarik tray rak (berhenti saat konvergen agar idle 0% GPU).
