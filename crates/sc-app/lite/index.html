@@ -240,29 +240,39 @@ modem.position.set(-0.68, 0.025, -0.20);
 scene.add(modem);
 
 // 3. LCD canvas
-// Phonebank memakai gambar UI yang sama dengan HD (ui_bg_clean.png + ui_layout.json),
-// jadi posisi tombol sentuhnya identik dengan versi Bevy. Rack masih memakai
-// gambar ringkas sampai layar rack ikut dipindah ke layout aslinya.
-const LCD_SCALE = 0.5; // HD mode lite juga memakai setengah resolusi
+// Phonebank dan rak memakai gambar UI yang sama dengan HD, jadi posisi
+// tombol sentuhnya identik dengan versi Bevy.
+const LCD_SCALE = 0.5; // HD mode lite memakai setengah resolusi untuk phonebank
 const PB_UI = { w: Math.round(765 * LCD_SCALE), h: Math.round(1024 * LCD_SCALE) };
-const pbLcdAsset = { img: null, layout: null };
+const RACK_UI = { w: 960, h: 405 };
+const lcdAssets = {
+  pb: { img: null, layout: null },
+  rack: { img: null, layout: null },
+};
+const RACK_ALLOWED_BTNS = new Set(['connect', 'disconnect', 'power_on', 'power_off']);
 
-function loadPbLcdAsset() {
+function loadLcdAsset(kind) {
+  const isRack = kind === 'rack';
+  const imgUrl = isRack ? '/assets/ui/ui_bg_rack.png' : '/assets/ui/ui_bg_clean.png';
+  const layoutUrl = isRack ? '/assets/ui/ui_layout_rack.json' : '/assets/ui/ui_layout.json';
+  const asset = lcdAssets[kind];
+
   const img = new Image();
-  img.onload = () => { pbLcdAsset.img = img; refreshConsoles(); dirty = true; };
-  img.onerror = () => console.warn('[lite] ui_bg_clean.png gagal dimuat, layar pakai latar cadangan');
-  img.src = '/assets/ui/ui_bg_clean.png';
-  fetch('/assets/ui/ui_layout.json')
+  img.onload = () => { asset.img = img; refreshConsoles(); dirty = true; };
+  img.onerror = () => console.warn(`[lite] ${imgUrl} gagal dimuat, layar pakai latar cadangan`);
+  img.src = imgUrl;
+  fetch(layoutUrl)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((j) => { pbLcdAsset.layout = j; refreshConsoles(); dirty = true; })
-    .catch((err) => console.warn('[lite] ui_layout.json gagal dimuat, tombol sentuh nonaktif', err));
+    .then((j) => { asset.layout = j; refreshConsoles(); dirty = true; })
+    .catch((err) => console.warn(`[lite] ${layoutUrl} gagal dimuat, tombol sentuh nonaktif`, err));
 }
-loadPbLcdAsset();
+loadLcdAsset('pb');
+loadLcdAsset('rack');
 
 function makeLcd(kind = 'rack') {
   const cv = document.createElement('canvas');
   if (kind === 'pb') { cv.width = PB_UI.w; cv.height = PB_UI.h; }
-  else { cv.width = 256; cv.height = 160; }
+  else { cv.width = RACK_UI.w; cv.height = RACK_UI.h; }
   const ctx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -322,10 +332,11 @@ function glyphText(ctx, text, x, cy, pxHeight, centered) {
 function paintPbLcd(lcd, view) {
   const { ctx, cv } = lcd;
   const s = cv.width / 765;
-  const layout = pbLcdAsset.layout;
+  const asset = lcdAssets.pb;
+  const layout = asset.layout;
 
-  if (pbLcdAsset.img) {
-    ctx.drawImage(pbLcdAsset.img, 0, 0, cv.width, cv.height);
+  if (asset.img) {
+    ctx.drawImage(asset.img, 0, 0, cv.width, cv.height);
   } else {
     ctx.fillStyle = '#072744';
     ctx.fillRect(0, 0, cv.width, cv.height);
@@ -366,33 +377,47 @@ function paintPbLcd(lcd, view) {
 }
 
 function paintRackLcd(lcd, view) {
-  const { ctx } = lcd;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#071a2b';
-  ctx.fillRect(0, 0, 256, 160);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, 248, 152);
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = 'bold 15px monospace';
-  ctx.fillText(view.title, 18, 28);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 54px monospace';
-  ctx.fillText(String(view.count), 128, 100);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#38bdf8';
-  ctx.font = 'bold 16px monospace';
-  ctx.fillText(view.tempL.toFixed(1), 18, 142);
-  ctx.textAlign = 'right';
-  ctx.fillText(`${Math.round(view.tempR)}°C`, 238, 142);
-  ctx.textAlign = 'left';
+  const { ctx, cv } = lcd;
+  const asset = lcdAssets.rack;
+  const layout = asset.layout;
+
+  if (asset.img) {
+    ctx.drawImage(asset.img, 0, 0, cv.width, cv.height);
+  } else {
+    ctx.fillStyle = '#071a2b';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, cv.width - 8, cv.height - 8);
+  }
+
+  const t = layout && layout.text;
+  const cX = t ? t.count.cx : 238;
+  const cY = t ? t.count.cy : 214;
+  const cPx = t ? t.count.font_px : 52;
+  const tlX = t ? t.temp_left.x : 120;
+  const tlY = t ? t.temp_left.cy : 350;
+  const tlPx = t ? t.temp_left.font_px : 32;
+  const trX = t ? t.temp_right.x : 295;
+  const trY = t ? t.temp_right.cy : 350;
+  const trPx = t ? t.temp_right.font_px : 32;
+
+  glyphText(ctx, String(view.count), cX, cY, cPx, true);
+  glyphText(ctx, view.tempL.toFixed(1), tlX, tlY, tlPx, false);
+  glyphText(ctx, `${Math.round(view.tempR)}°C`, trX, trY, trPx, false);
+
+  const hit = view.activeBtn && layout && layout.buttons[view.activeBtn];
+  if (hit) {
+    ctx.fillStyle = 'rgba(255,255,255,0.275)';
+    ctx.fillRect(hit.x, hit.y, hit.w, hit.h);
+  }
+
   if (!view.ac) {
     ctx.fillStyle = 'rgba(0,0,0,0.973)';
-    ctx.fillRect(0, 0, 256, 160);
+    ctx.fillRect(0, 0, cv.width, cv.height);
   } else if (!view.lit) {
     ctx.fillStyle = 'rgba(0,0,0,0.878)';
-    ctx.fillRect(0, 0, 256, 160);
+    ctx.fillRect(0, 0, cv.width, cv.height);
   }
   lcd.tex.needsUpdate = true;
 }
@@ -402,15 +427,19 @@ function paintLcd(lcd, view) {
   else paintRackLcd(lcd, view);
 }
 
-// Koordinat u,v berasal dari UV hasil raycast, jadi hit-test memakai ukuran
-// texture asli (765x1024), bukan ukuran canvas.
+// Koordinat u,v berasal dari UV raycast; plane rak memakai flipY=true (v=1 di atas),
+// sedangkan UV glTF phonebank memakai v=0 di atas.
 function hitTestLcd(lcd, u, v) {
-  const layout = pbLcdAsset.layout;
-  if (!layout || lcd.kind !== 'pb') return null;
+  const layout = lcdAssets[lcd.kind] && lcdAssets[lcd.kind].layout;
+  if (!layout) return null;
+  const uiV = lcd.tex.flipY ? 1 - v : v;
   const px = u * layout.texture.width;
-  const py = v * layout.texture.height;
+  const py = uiV * layout.texture.height;
   for (const [id, r] of Object.entries(layout.buttons)) {
-    if (r.enabled && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return id;
+    if (!r.enabled) continue;
+    // Manifest HD rak tidak punya transisi wake atau display_off meskipun tombolnya ada di PNG.
+    if (lcd.kind === 'rack' && !RACK_ALLOWED_BTNS.has(id)) continue;
+    if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return id;
   }
   return null;
 }
@@ -571,12 +600,20 @@ lapScr.rotation.x = -0.18;
 laptop.add(lapScr);
 scene.add(laptop);
 
-// 6. Rack Server Single (5 trays + glass door)
+// 6. Rack Server Single (5 trays + glass door; bagian depan terbuka agar tray & LCD D5 terlihat)
 const rackGroup = new THREE.Group();
 rackGroup.position.set(1.50, -0.75, -0.05);
-const rackBody = box(0.58, 1.32, 0.68, 0x334155);
-rackBody.position.y = 0.66;
-rackGroup.add(rackBody);
+for (const [w, h, d, x, y, z] of [
+  [0.58, 1.32, 0.03, 0, 0.66, -0.325],
+  [0.03, 1.32, 0.68, -0.275, 0.66, 0],
+  [0.03, 1.32, 0.68, 0.275, 0.66, 0],
+  [0.58, 0.03, 0.68, 0, 1.305, 0],
+  [0.58, 0.03, 0.68, 0, 0.015, 0],
+]) {
+  const part = box(w, h, d, 0x334155);
+  part.position.set(x, y, z);
+  rackGroup.add(part);
+}
 
 const rackDoorPivot = new THREE.Group();
 rackDoorPivot.position.set(-0.29, 0.66, 0.345);
@@ -589,18 +626,19 @@ rackDoorPivot.add(rackDoor);
 rackGroup.add(rackDoorPivot);
 
 const rackLcd = makeLcd('rack');
+let rackScr = null;
 for (let i = 0; i < 5; i++) {
   const y = 0.14 + i * 0.22;
   const tray = box(0.48, 0.14, 0.56, i === 4 ? 0x1e293b : 0x475569);
   tray.position.set(0, y, 0.02);
   rackGroup.add(tray);
   if (i === 4) {
-    const scr = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.14, 0.06),
+    rackScr = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.16, 0.0675),
       new THREE.MeshBasicMaterial({ map: rackLcd.tex })
     );
-    scr.position.set(-0.10, y, 0.305);
-    rackGroup.add(scr);
+    rackScr.position.set(-0.10, y, 0.305);
+    rackGroup.add(rackScr);
   }
 }
 scene.add(rackGroup);
@@ -632,7 +670,7 @@ scene.add(cableGroup);
 const cables = {
   power: true, lan1: true, lan2: false, power2: false,
   usb1: true, usb2: true, usbc1: true, usbc2: true,
-  rack: true, bat: true,
+  rack: true, rackLan: true, bat: true,
 };
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -867,7 +905,10 @@ function rebuildCables() {
     addCable([v3(-1.56, 0.02, -0.21), v3(-1.80, 0.02, -0.05), v3(-2.00, 0.10, 0.08)], 0x1e293b, 0.007);
   }
   if (cables.rack) {
-    addCable([v3(0.10, 0.05, -0.38), v3(0.75, -0.68, -0.65), v3(1.40, -0.50, -0.35)], 0xfacc15, 0.005);
+    addCable([v3(0.10, 0.05, -0.38), v3(0.75, -0.68, -0.65), v3(1.40, -0.50, -0.35)], 0x1e293b, 0.007);
+  }
+  if (cables.rackLan) {
+    addCable([v3(0.14, 0.05, -0.38), v3(0.78, -0.68, -0.60), v3(1.36, -0.46, -0.35)], 0xfacc15, 0.005);
   }
   rebuildCords();
 }
@@ -917,6 +958,7 @@ const consoles = {
   pb2: makeConsole('pb2', 'PB#2', pb2.lcd),
   rack: Object.assign(makeConsole('rack', 'D5', rackLcd), { on: true }),
 };
+if (rackScr) screens.push({ unit: 'rack', mesh: rackScr, owner: rackState, console: consoles.rack });
 
 function acUp(unit) {
   if (unit === 'pb1') return cables.power;
@@ -1014,7 +1056,7 @@ function syncStatusUi() {
     `PB#1: ${consolePhase(consoles.pb1)} | Conn: ${consoles.pb1.connected} | ${temp(consoles.pb1)}<br>` +
     `PB#2: ${consolePhase(consoles.pb2)} | Conn: ${consoles.pb2.connected} | ${temp(consoles.pb2)}<br>` +
     `LAN PB#1: ${onOff(cables.lan1)} · PB#2: ${onOff(cables.lan2)}<br>` +
-    `Rack: ${rackOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
+    `Rack: ${rackOn ? '1/5 ON' : consolePhase(consoles.rack)} | Conn: ${consoles.rack.connected} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
     `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
 
   batLed.material.color.setHex(cables.bat ? 0xef4444 : 0x450a0a);
@@ -1121,8 +1163,13 @@ function focusScreen(scr) {
   if (!focusedScreen) savedView = { pos: camera.position.clone(), target: controls.target.clone() };
   focusedScreen = scr;
   const center = scr.mesh.getWorldPosition(new THREE.Vector3());
-  // Posisi ini sama dengan inspect HD: jarak 0,22 m, pitch 1,38 rad, yaw 0.
-  camera.position.set(center.x, center.y + 0.216, center.z + 0.041);
+  if (scr.unit === 'rack') {
+    // Layar rak menghadap +Z, berbeda dengan phonebank yang menghadap ke atas.
+    camera.position.set(center.x, center.y + 0.02, center.z + 0.24);
+  } else {
+    // Posisi ini sama dengan inspect HD: jarak 0,22 m, pitch 1,38 rad, yaw 0.
+    camera.position.set(center.x, center.y + 0.216, center.z + 0.041);
+  }
   controls.target.copy(center);
   controls.update();
   showHint(FOCUS_HINT);
@@ -1150,6 +1197,25 @@ function pickScreen(ray) {
 }
 
 function applyConsoleTouchAction(c, btn) {
+  if (c.unit === 'rack') {
+    // Di Lite rak belum punya port USB belakang, jadi USB3 dianggap selalu
+    // tersambung dan syarat connect cukup LAN (pilihan a di RENCANA_SLICE_LITE).
+    switch (btn) {
+      case 'connect':
+        if (cables.rackLan) c.connected = Math.min(99, c.connected + 1);
+        break;
+      case 'disconnect':
+        c.connected = 0;
+        break;
+      case 'power_on':
+        if (acUp('rack')) c.on = true;
+        break;
+      case 'power_off':
+        resetConsole(c);
+        break;
+    }
+    return;
+  }
   switch (btn) {
     case 'wake':
       if (!c.woken && c.wakeTimer == null) c.wakeTimer = 2.0;
@@ -1189,7 +1255,23 @@ function tapScreen(scr, uv) {
     return;
   }
   if (!c.on) {
-    showHint(`Layar ${c.title} standby. Tekan LED power di depan case.`, 2600);
+    if (c.unit === 'rack' && btn === 'power_on') {
+      c.activeBtn = btn;
+      applyConsoleTouchAction(c, btn);
+      syncStatusUi();
+      setTimeout(() => {
+        if (c.activeBtn !== btn) return;
+        c.activeBtn = null;
+        syncStatusUi();
+      }, 150);
+      return;
+    }
+    showHint(
+      c.unit === 'rack'
+        ? 'Layar D5 mati. Tekan POWER ON atau tombol Power.'
+        : `Layar ${c.title} standby. Tekan LED power di depan case.`,
+      2600
+    );
     return;
   }
   c.activeBtn = btn;
@@ -1394,7 +1476,7 @@ document.getElementById('btn-autowire').onclick = () => {
   Object.assign(cables, {
     power: true, lan1: true, lan2: true, power2: true,
     usb1: true, usb2: true, usbc1: true, usbc2: true,
-    rack: true, bat: true,
+    rack: true, rackLan: true, bat: true,
   });
   // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
   // PB#2 tidak ikut dinyalakan: di HD unit itu tetap butuh tombol power sendiri.
@@ -1409,7 +1491,7 @@ document.getElementById('btn-unplug').onclick = () => {
   Object.assign(cables, {
     power: false, lan1: false, lan2: false, power2: false,
     usb1: false, usb2: false, usbc1: false, usbc2: false,
-    rack: false, bat: false,
+    rack: false, rackLan: false, bat: false,
   });
   setAllPlugs(0);
   refreshSignalLoss(); // signal.lost:ac_in mereset console yang kehilangan AC
@@ -1445,7 +1527,7 @@ const presets = {
   pb2:    [[0.28,  0.42, 0.25], [0.34,  0.08, -0.08]],
   laptop: [[0.0,   0.35, 0.72], [0.0,   0.11, 0.30]],
   modem:  [[0.05,  0.45, 0.28], [-0.06, 0.06, -0.34]],
-  rack:   [[2.10,  0.30, 1.45], [1.58, -0.15, -0.05]],
+  rack:   [[2.35,  0.35, 1.85], [1.55,  0.05, -0.05]],
   bat:    [[-1.45, 0.38, 0.85], [-1.88, 0.16, 0.08]],
 };
 document.getElementById('cam-preset').onchange = (e) => {
@@ -1525,11 +1607,14 @@ window.__lite = {
   focus: () => focusedScreen,
   uiPoint(unit, u, v) {
     const scr = screens.find(s => s.unit === unit);
-    const p = scr && surfacePointAtUv(scr.mesh, u, v);
+    if (!scr) return null;
+    const meshV = scr.console.lcd.tex.flipY ? 1 - v : v;
+    const p = surfacePointAtUv(scr.mesh, u, meshV);
     return p ? toClient(p) : null;
   },
   buttonPoint(unit, id) {
-    const layout = pbLcdAsset.layout;
+    const kind = unit === 'rack' ? 'rack' : 'pb';
+    const layout = lcdAssets[kind] && lcdAssets[kind].layout;
     const r = layout && layout.buttons[id];
     if (!r) return null;
     return this.uiPoint(

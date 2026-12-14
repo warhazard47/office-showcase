@@ -38,7 +38,8 @@ Empat slice sudah masuk `main`:
 | `a977d60` | plug LAN bisa ditarik, pose plug dari keyframe klip, snap dan animasi insert 0,25 s |
 | `94b8e0e` | satu sumber kebenaran `cables`/`consoles`, overlay layar, suhu berjalan, fase status HD, Power butuh AC |
 | `58e0eb4` | layar bisa difokuskan + 6 tombol sentuh, tombol power fisik per case, kabel AC/LAN PB#2 |
-| slice ini | kabel USB3 & USB-C PB#1/PB#2 bisa dicabut-pasang lewat koridor tengah tanpa menyilang LAN |
+| `a5243ec` | kabel USB3 & USB-C PB#1/PB#2 bisa dicabut-pasang lewat koridor tengah tanpa menyilang LAN |
+| slice ini | layar rak memakai aset HD `ui_bg_rack.png` + `ui_layout_rack.json`, kabinet berongga, fokus & tombol sentuh |
 
 Yang sudah jalan di Lite:
 
@@ -52,6 +53,7 @@ Yang sudah jalan di Lite:
   console nyala jadi reset penuh, console mati jadi nyala. AC lepas: muncul hint.
 - Kabel AC/LAN PB#2 bisa dicabut dan dicolok. PB#2 mulai tanpa AC dan tanpa LAN, sama seperti HD.
 - Kabel USB3 & USB-C di PB#1 dan PB#2 bisa dicabut dan dicolok (`usb1`, `usb2`, `usbc1`, `usbc2`), mulai terpasang dan mengalir di koridor dalam tanpa menyilang LAN. Mencabut USB tidak memutus AC atau layar.
+- Layar unit D5 rak memakai `ui_bg_rack.png` (960×405) + `ui_layout_rack.json` di balik pintu kaca kabinet berongga. Klik layar saat pintu terbuka memfokuskan kamera lurus ke depan panel, lalu tombol `connect` (butuh `rackLan`), `disconnect`, `power_on`, dan `power_off` bisa disentuh langsung.
 - Suhu jalan tiap 1,5 s (random walk `temp_l` 26..31 langkah 0,4; `temp_r` 22..27 langkah 1,0).
 - `signal.lost:ac_in` mereset console ke default. LAN tidak mematikan layar, hanya AC.
 - Auto-Wire menyambung semua kabel lalu menyalakan PB#1 + rack. PB#2 tetap harus ditekan
@@ -117,16 +119,13 @@ Urutan uji yang sudah dijalankan:
 
 ## Sisa pekerjaan (urutan yang masuk akal)
 
-1. **Layar rack**: pakai `assets/ui/ui_bg_rack.png` + `ui_layout_rack.json` seperti phonebank.
-   Logika HD ada di `crates/sc-app/src/rack_server.rs`. Sentuh rack ditunda karena butuh
-   pemetaan tombol sendiri.
-2. **Fisika kabel**: Lite memakai `CatmullRomCurve3` tetap, HD memakai Verlet. Kalau perlu
+1. **Fisika kabel**: Lite memakai `CatmullRomCurve3` tetap, HD memakai Verlet. Kalau perlu
    kabel jatuh dan menumpuk, ganti `rebuildCord` dengan simulasi titik.
-3. **Laptop**: masih placeholder kotak dengan layar cyan datar. Ganti dengan GLB kalau sudah ada,
+2. **Laptop**: masih placeholder kotak dengan layar cyan datar. Ganti dengan GLB kalau sudah ada,
    lalu samakan tombol power dan DC-nya.
-4. **State layer**: sekarang JS kecil yang meniru `sc-core`. Rencana jangka panjang: kompilasi
+3. **State layer**: sekarang JS kecil yang meniru `sc-core`. Rencana jangka panjang: kompilasi
    `sc-core` ke WASM supaya aturan state tidak ditulis dua kali.
-5. **Kamera fokus**: belum membatasi orbit saat fokus. Kalau user memutar kamera, layar bisa
+4. **Kamera fokus**: belum membatasi orbit saat fokus. Kalau user memutar kamera, layar bisa
    keluar dari bingkai. Bisa ditambahkan clamp atau nonaktifkan orbit selama fokus.
 
 ## Aturan kerja repo
