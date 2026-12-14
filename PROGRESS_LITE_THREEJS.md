@@ -40,7 +40,8 @@ Empat slice sudah masuk `main`:
 | `58e0eb4` | layar bisa difokuskan + 6 tombol sentuh, tombol power fisik per case, kabel AC/LAN PB#2 |
 | `a5243ec` | kabel USB3 & USB-C PB#1/PB#2 bisa dicabut-pasang lewat koridor tengah tanpa menyilang LAN |
 | `3e9b850` | layar rak memakai aset HD `ui_bg_rack.png` + `ui_layout_rack.json`, kabinet berongga, fokus & tombol sentuh |
-| slice ini | laptop ROG Strix G16 asli (`rog_strix_g16.glb`), 5 fase daya/LAN, tombol power/LED fisik, dan plug DC/LAN GLB |
+| `c690f6f` | laptop ROG Strix G16 asli (`rog_strix_g16.glb`), 5 fase daya/LAN, tombol power/LED fisik, dan plug DC/LAN GLB |
+| slice ini | rak server 5 tray asli (`rack_server_single.glb`), animasi pintu depan/belakang & tarik tray (`0.34 m`), serta 5 unit console + LCD (`rack_d1`..`rack_d5`) |
 
 Yang sudah jalan di Lite:
 
@@ -54,7 +55,7 @@ Yang sudah jalan di Lite:
   console nyala jadi reset penuh, console mati jadi nyala. AC lepas: muncul hint.
 - Kabel AC/LAN PB#2 bisa dicabut dan dicolok. PB#2 mulai tanpa AC dan tanpa LAN, sama seperti HD.
 - Kabel USB3 & USB-C di PB#1 dan PB#2 bisa dicabut dan dicolok (`usb1`, `usb2`, `usbc1`, `usbc2`), mulai terpasang dan mengalir di koridor dalam tanpa menyilang LAN. Mencabut USB tidak memutus AC atau layar.
-- Layar unit D5 rak memakai `ui_bg_rack.png` (960×405) + `ui_layout_rack.json` di balik pintu kaca kabinet berongga. Klik layar saat pintu terbuka memfokuskan kamera lurus ke depan panel, lalu tombol `connect` (butuh `rackLan`), `disconnect`, `power_on`, dan `power_off` bisa disentuh langsung.
+- Rak server 5 tray memakai `rack_server_single.glb` (dimuat malas setelah laptop), animasi pintu depan/belakang & tarik tray (`0,34 m`, hanya saat pintu depan terbuka), tombol power + LED fisik per tray, serta 5 unit console independen (`rack_d1`..`rack_d5`) dengan layar LCD masing-masing (`D5` menyala awal).
 - Laptop ROG Strix G16 memakai `rog_strix_g16.glb` (dimuat setelah `phonebank_web.glb`), tombol power + LED fisik (`OffBatteryLow` -> `LowBatteryFlash` 2,2 s -> `BootLoading` 4,0 s -> `NoConnection` / `OnlineReady` dengan `laptop_display.jpg`), serta kabel DC (`plug_dc_barrel.glb`) dan RJ45 (`plug_rj45.glb`) yang bisa dicabut-pasang.
 - Suhu jalan tiap 1,5 s (random walk `temp_l` 26..31 langkah 0,4; `temp_r` 22..27 langkah 1,0).
 - `signal.lost:ac_in` mereset console ke default. LAN tidak mematikan layar, hanya AC.

@@ -900,19 +900,26 @@ function loadLaptopModel() {
       setupLaptopPlugs();
       rebuildCables();
       dirty = true;
+      loadRackModel();
     },
     undefined,
     (err) => {
       console.warn('[lite] rog_strix_g16.glb gagal dimuat, placeholder dipakai', err);
       setupLaptopPlugs();
       rebuildCables();
+      loadRackModel();
     }
   );
 }
 
-// 6. Rack Server Single (5 trays + glass door; bagian depan terbuka agar tray & LCD D5 terlihat)
+// 6. Rack Server Single (5 tray D1..D5 + pintu kaca depan & belakang; model asli dimuat malas)
+const RACK_MODEL_URL = '/assets/models/rack_server_single.glb?v=1';
+const RACK_TRAY_PULL_M = 0.34;
+const RACK_UNITS = ['rack_d1', 'rack_d2', 'rack_d3', 'rack_d4', 'rack_d5'];
+
 const rackGroup = new THREE.Group();
 rackGroup.position.set(1.50, -0.75, -0.05);
+const rackPlaceholders = [];
 for (const [w, h, d, x, y, z] of [
   [0.58, 1.32, 0.03, 0, 0.66, -0.325],
   [0.03, 1.32, 0.68, -0.275, 0.66, 0],
@@ -923,6 +930,7 @@ for (const [w, h, d, x, y, z] of [
   const part = box(w, h, d, 0x334155);
   part.position.set(x, y, z);
   rackGroup.add(part);
+  rackPlaceholders.push(part);
 }
 
 const rackDoorPivot = new THREE.Group();
@@ -934,27 +942,136 @@ const rackDoor = new THREE.Mesh(
 rackDoor.position.x = 0.29;
 rackDoorPivot.add(rackDoor);
 rackGroup.add(rackDoorPivot);
+rackPlaceholders.push(rackDoorPivot);
 
-const rackLcd = makeLcd('rack');
+const rackLcds = RACK_UNITS.map(() => makeLcd('rack'));
 let rackScr = null;
 for (let i = 0; i < 5; i++) {
   const y = 0.14 + i * 0.22;
   const tray = box(0.48, 0.14, 0.56, i === 4 ? 0x1e293b : 0x475569);
   tray.position.set(0, y, 0.02);
   rackGroup.add(tray);
+  rackPlaceholders.push(tray);
   if (i === 4) {
     rackScr = new THREE.Mesh(
       new THREE.PlaneGeometry(0.16, 0.0675),
-      new THREE.MeshBasicMaterial({ map: rackLcd.tex })
+      new THREE.MeshBasicMaterial({ map: rackLcds[4].tex })
     );
     rackScr.position.set(-0.10, y, 0.305);
     rackGroup.add(rackScr);
+    rackPlaceholders.push(rackScr);
   }
 }
 scene.add(rackGroup);
-const rackState = { type: 'rack', open: false, doorPivot: rackDoorPivot };
-rackDoor.userData = rackState;
+const rackState = {
+  type: 'rack',
+  open: false,
+  doorT: 0,
+  doorTarget: 0,
+  doorPivot: rackDoorPivot,
+  doorRestQuat: rackDoorPivot.quaternion.clone(),
+  rearOpen: true,
+  rearPivot: null,
+  rearRestQuat: new THREE.Quaternion(),
+  model: null,
+  trays: [null, null, null, null, null],
+};
+rackDoor.userData = { type: 'rack_door' };
 interactive.push(rackDoor);
+
+function loadRackModel() {
+  new GLTFLoader().load(
+    RACK_MODEL_URL,
+    (gltf) => {
+      const model = gltf.scene;
+      rackState.model = model;
+      rackGroup.add(model);
+
+      for (const ph of rackPlaceholders) ph.visible = false;
+      const dIdx = interactive.indexOf(rackDoor);
+      if (dIdx >= 0) interactive.splice(dIdx, 1);
+      const sIdx = screens.findIndex((s) => s.mesh === rackScr);
+      if (sIdx >= 0) screens.splice(sIdx, 1);
+
+      const frontPivot = findNode(model, 'R1_Door_Pivot');
+      if (frontPivot) {
+        rackState.doorPivot = frontPivot;
+        rackState.doorRestQuat = frontPivot.quaternion.clone();
+        frontPivot.traverse((o) => { o.userData = { type: 'rack_door' }; });
+        interactive.push(frontPivot);
+      }
+
+      const rearPivot = findNode(model, 'R1_RearDoor_Pivot');
+      if (rearPivot) {
+        rackState.rearPivot = rearPivot;
+        rackState.rearRestQuat = rearPivot.quaternion.clone();
+        rearPivot.quaternion.copy(rackState.rearRestQuat).multiply(
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (115 * Math.PI) / 180)
+        );
+        rearPivot.traverse((o) => { o.userData = { type: 'rack_rear_door' }; });
+        interactive.push(rearPivot);
+      }
+
+      for (let idx = 0; idx < 5; idx++) {
+        const i = idx + 1;
+        const unit = RACK_UNITS[idx];
+        const trayNode = findNode(model, `R1_Device_${i}`);
+        if (!trayNode) continue;
+
+        trayNode.traverse((o) => { o.userData = { type: 'rack_tray', idx }; });
+        interactive.push(trayNode);
+
+        let scrMesh = null;
+        const scrNode = findNode(trayNode, `R1_D${i}_LCD_Screen`);
+        if (scrNode) {
+          consoles[unit].lcd.tex.flipY = false;
+          consoles[unit].lcd.tex.needsUpdate = true;
+          const scrMat = new THREE.MeshBasicMaterial({ map: consoles[unit].lcd.tex });
+          scrNode.traverse((o) => {
+            if (o.isMesh) {
+              o.material = scrMat;
+              if (!scrMesh) scrMesh = o;
+            }
+          });
+          if (scrMesh) screens.push({ unit, mesh: scrMesh, owner: rackState, console: consoles[unit] });
+        }
+
+        const btnRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0125, 0.0125, 0.0032, 14),
+          mat(0xf5c71a)
+        );
+        btnRing.rotation.x = Math.PI / 2;
+        btnRing.position.set(0.1725, 0.0444, 0.0072);
+        btnRing.userData = { type: 'rack_tray', idx };
+        trayNode.add(btnRing);
+
+        const ledCap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0075, 0.0075, 0.0045, 14),
+          new THREE.MeshBasicMaterial({ color: 0x555555 })
+        );
+        ledCap.rotation.x = Math.PI / 2;
+        ledCap.position.set(0.1725, 0.0444, 0.0088);
+        trayNode.add(ledCap);
+
+        consoles[unit].led = ledCap;
+        consoles[unit].owner = rackState;
+        rackState.trays[idx] = {
+          node: trayNode,
+          restZ: trayNode.position.z,
+          t: 0,
+          target: 0,
+          unit,
+          led: ledCap,
+          screenMesh: scrMesh,
+        };
+      }
+      syncStatusUi();
+      dirty = true;
+    },
+    undefined,
+    (err) => console.warn('[lite] rack_server_single.glb gagal dimuat, placeholder dipakai', err)
+  );
+}
 
 // 7. Battery Box + Hub
 const batBox = box(0.31, 0.24, 0.41, 0x334155);
@@ -1360,18 +1477,34 @@ function makeConsole(unit, title, lcd) {
 const consoles = {
   pb1: Object.assign(makeConsole('pb1', 'PB#1', pb1.lcd), { on: true }),
   pb2: makeConsole('pb2', 'PB#2', pb2.lcd),
-  rack: Object.assign(makeConsole('rack', 'D5', rackLcd), { on: true }),
+  rack_d1: makeConsole('rack_d1', 'D1', rackLcds[0]),
+  rack_d2: makeConsole('rack_d2', 'D2', rackLcds[1]),
+  rack_d3: makeConsole('rack_d3', 'D3', rackLcds[2]),
+  rack_d4: makeConsole('rack_d4', 'D4', rackLcds[3]),
+  rack_d5: Object.assign(makeConsole('rack_d5', 'D5', rackLcds[4]), { on: true }),
 };
-if (rackScr) screens.push({ unit: 'rack', mesh: rackScr, owner: rackState, console: consoles.rack });
+if (rackScr) screens.push({ unit: 'rack_d5', mesh: rackScr, owner: rackState, console: consoles.rack_d5 });
+
+function isRackUnit(unit) {
+  return unit.startsWith('rack_d');
+}
 
 function acUp(unit) {
   if (unit === 'pb1') return cables.power;
   if (unit === 'pb2') return cables.power2;
-  if (unit === 'rack') return cables.rack;
+  if (isRackUnit(unit)) return cables.rack;
   return false;
 }
 
-const lastAc = { pb1: cables.power, pb2: cables.power2, rack: cables.rack };
+const lastAc = {
+  pb1: cables.power,
+  pb2: cables.power2,
+  rack_d1: cables.rack,
+  rack_d2: cables.rack,
+  rack_d3: cables.rack,
+  rack_d4: cables.rack,
+  rack_d5: cables.rack,
+};
 
 function resetConsole(c) {
   c.on = false;
@@ -1457,7 +1590,8 @@ function laptopPhaseLabel() {
 function syncStatusUi() {
   const pb1On = acUp('pb1') && consoles.pb1.on;
   const pb2On = acUp('pb2') && consoles.pb2.on;
-  const rackOn = acUp('rack') && consoles.rack.on;
+  const rackOnCount = RACK_UNITS.filter((u) => acUp(u) && consoles[u].on).length;
+  const rackTotalConn = RACK_UNITS.reduce((sum, u) => sum + consoles[u].connected, 0);
   const lapDot =
     laptopState.phase === 'OnlineReady'
       ? 'ok'
@@ -1470,9 +1604,9 @@ function syncStatusUi() {
   document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
   document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
   document.getElementById('dot-lap').className = 'dot ' + lapDot;
-  document.getElementById('dot-rack').className = 'dot ' + (rackOn ? 'ok' : 'off');
+  document.getElementById('dot-rack').className = 'dot ' + (rackOnCount > 0 ? 'ok' : 'off');
   document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
-  document.getElementById('rack-cnt').textContent = rackOn ? '1/5' : '0/5';
+  document.getElementById('rack-cnt').textContent = `${rackOnCount}/5`;
   document.getElementById('cable-summary').textContent =
     `AC PB#1: ${cables.power ? 'Terpasang' : 'Dicabut'} · PB#2: ${cables.power2 ? 'Terpasang' : 'Dicabut'} · Laptop DC: ${cables.lapdc ? 'Terpasang' : 'Dicabut'}`;
   document.getElementById('detail-lines').innerHTML =
@@ -1480,7 +1614,7 @@ function syncStatusUi() {
     `PB#2: ${consolePhase(consoles.pb2)} | Conn: ${consoles.pb2.connected} | ${temp(consoles.pb2)}<br>` +
     `LAN PB#1: ${onOff(cables.lan1)} · PB#2: ${onOff(cables.lan2)}<br>` +
     `Laptop: ${laptopPhaseLabel()} (DC: ${onOff(cables.lapdc)} · LAN: ${onOff(cables.laplan)})<br>` +
-    `Rack: ${rackOn ? '1/5 ON' : consolePhase(consoles.rack)} | Conn: ${consoles.rack.connected} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
+    `Rack: ${cables.rack ? `${rackOnCount}/5 ON` : 'NO AC'} | Conn: ${rackTotalConn} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
     `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
 
   batLed.material.color.setHex(cables.bat ? 0xef4444 : 0x450a0a);
@@ -1595,7 +1729,7 @@ function focusScreen(scr) {
   if (!focusedScreen) savedView = { pos: camera.position.clone(), target: controls.target.clone() };
   focusedScreen = scr;
   const center = scr.mesh.getWorldPosition(new THREE.Vector3());
-  if (scr.unit === 'rack') {
+  if (isRackUnit(scr.unit)) {
     // Layar rak menghadap +Z, berbeda dengan phonebank yang menghadap ke atas.
     camera.position.set(center.x, center.y + 0.02, center.z + 0.24);
   } else {
@@ -1629,7 +1763,7 @@ function pickScreen(ray) {
 }
 
 function applyConsoleTouchAction(c, btn) {
-  if (c.unit === 'rack') {
+  if (isRackUnit(c.unit)) {
     // Di Lite rak belum punya port USB belakang, jadi USB3 dianggap selalu
     // tersambung dan syarat connect cukup LAN (pilihan a di RENCANA_SLICE_LITE).
     switch (btn) {
@@ -1640,7 +1774,7 @@ function applyConsoleTouchAction(c, btn) {
         c.connected = 0;
         break;
       case 'power_on':
-        if (acUp('rack')) c.on = true;
+        if (acUp(c.unit)) c.on = true;
         break;
       case 'power_off':
         resetConsole(c);
@@ -1687,7 +1821,7 @@ function tapScreen(scr, uv) {
     return;
   }
   if (!c.on) {
-    if (c.unit === 'rack' && btn === 'power_on') {
+    if (isRackUnit(c.unit) && btn === 'power_on') {
       c.activeBtn = btn;
       applyConsoleTouchAction(c, btn);
       syncStatusUi();
@@ -1699,8 +1833,8 @@ function tapScreen(scr, uv) {
       return;
     }
     showHint(
-      c.unit === 'rack'
-        ? 'Layar D5 mati. Tekan POWER ON atau tombol Power.'
+      isRackUnit(c.unit)
+        ? `Layar ${c.title} mati. Tekan POWER ON atau tombol Power.`
         : `Layar ${c.title} standby. Tekan LED power di depan case.`,
       2600
     );
@@ -1882,14 +2016,32 @@ canvas.addEventListener('pointerdown', (e) => {
       node = node.parent;
     }
     if (!st) return;
-    // Klik case/pintu rack keluar dari mode fokus, jadi kamera balik ke tampilan sebelumnya.
+    // Klik case/pintu/tray rack keluar dari mode fokus, jadi kamera balik ke tampilan sebelumnya.
     unfocusScreen();
     if (st.type === 'pb') {
       setLidOpen(st, !st.open);
-    } else if (st.type === 'rack') {
-      st.open = !st.open;
-      st.doorPivot.rotation.y = st.open ? -1.55 : 0;
+    } else if (st.type === 'rack_door') {
+      rackState.doorTarget = rackState.doorTarget > 0.5 ? 0 : 1;
       syncStatusUi();
+      dirty = true;
+    } else if (st.type === 'rack_rear_door') {
+      rackState.rearOpen = !rackState.rearOpen;
+      if (rackState.rearPivot) {
+        const rad = rackState.rearOpen ? (115 * Math.PI) / 180 : 0;
+        rackState.rearPivot.quaternion.copy(rackState.rearRestQuat).multiply(
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad)
+        );
+      }
+      dirty = true;
+    } else if (st.type === 'rack_tray') {
+      const tray = rackState.trays[st.idx];
+      if (!tray) return;
+      if (!rackState.open) {
+        showHint('Buka pintu kaca depan Rack Server dahulu sebelum menarik unit keluar!', 2800);
+        return;
+      }
+      tray.target = tray.target > 0.5 ? 0 : 1;
+      dirty = true;
     }
   } else {
     unfocusScreen();
@@ -1926,7 +2078,7 @@ document.getElementById('btn-autowire').onclick = () => {
   // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
   // PB#2 tidak ikut dinyalakan: di HD unit itu tetap butuh tombol power sendiri.
   consoles.pb1.on = true;
-  consoles.rack.on = true;
+  consoles.rack_d5.on = true;
   refreshSignalLoss();
   setAllPlugs(1);
   rebuildCables();
@@ -1956,7 +2108,7 @@ document.getElementById('btn-power').onclick = () => {
     else c.on = true;
   };
   toggle('pb1');
-  toggle('rack');
+  toggle('rack_d5');
   syncStatusUi();
 };
 document.getElementById('btn-hd').onclick = () => {
@@ -2049,7 +2201,7 @@ function toClient(point) {
 }
 
 window.__lite = {
-  scene, camera, controls, consoles, laptop: laptopState, cables, plugs, cords, screens,
+  scene, camera, controls, consoles, laptop: laptopState, rack: rackState, cables, plugs, cords, screens,
   focus: () => focusedScreen,
   uiPoint(unit, u, v) {
     const scr = screens.find(s => s.unit === unit);
@@ -2059,7 +2211,7 @@ window.__lite = {
     return p ? toClient(p) : null;
   },
   buttonPoint(unit, id) {
-    const kind = unit === 'rack' ? 'rack' : 'pb';
+    const kind = isRackUnit(unit) ? 'rack' : 'pb';
     const layout = lcdAssets[kind] && lcdAssets[kind].layout;
     const r = layout && layout.buttons[id];
     if (!r) return null;
@@ -2087,6 +2239,10 @@ window.__lite = {
     const obj = part === 'power' ? laptopState.led : part === 'screen' ? laptopState.screenMesh : null;
     return obj ? toClient(obj.getWorldPosition(new THREE.Vector3())) : null;
   },
+  rackTrayPoint(idx) {
+    const t = rackState.trays[idx];
+    return t ? toClient(t.node.getWorldPosition(new THREE.Vector3())) : null;
+  },
 };
 
 paintLaptopScreen();
@@ -2112,6 +2268,29 @@ function loop(now) {
     rebuildCords();
     dirty = true;
   }
+
+  // Animasi pintu & tarik tray rak (berhenti saat konvergen agar idle 0% GPU).
+  const rackAlpha = 1 - Math.exp(-8 * dt);
+  if (Math.abs(rackState.doorTarget - rackState.doorT) > 0.001) {
+    rackState.doorT += (rackState.doorTarget - rackState.doorT) * rackAlpha;
+    if (Math.abs(rackState.doorTarget - rackState.doorT) <= 0.001) rackState.doorT = rackState.doorTarget;
+    const wasOpen = rackState.open;
+    rackState.open = rackState.doorT >= 0.35;
+    const maxAngle = rackState.model ? (-110 * Math.PI) / 180 : -1.55;
+    rackState.doorPivot.quaternion.copy(rackState.doorRestQuat).multiply(
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), maxAngle * rackState.doorT)
+    );
+    if (wasOpen !== rackState.open) syncStatusUi();
+    dirty = true;
+  }
+  for (const tray of rackState.trays) {
+    if (!tray || Math.abs(tray.target - tray.t) <= 0.001) continue;
+    tray.t += (tray.target - tray.t) * rackAlpha;
+    if (Math.abs(tray.target - tray.t) <= 0.001) tray.t = tray.target;
+    tray.node.position.z = tray.restZ + RACK_TRAY_PULL_M * tray.t;
+    dirty = true;
+  }
+
   if (laptopState.phase === 'LowBatteryFlash' || laptopState.phase === 'BootLoading') {
     if (updateLaptopLed(now * 0.001)) dirty = true;
   }
