@@ -52,6 +52,8 @@
     background:#fff;color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
   }
   .btn:hover{background:var(--chip)}
+  .btn:disabled{background:#f1f5f9;color:var(--muted);border-color:rgba(2,132,199,0.16);cursor:not-allowed;opacity:.75}
+  .btn:disabled:hover{background:#f1f5f9}
   .btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
   .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
   .sep{width:1px;height:20px;background:rgba(2,132,199,0.25);flex:none}
@@ -225,31 +227,51 @@ const modem = box(0.22, 0.05, 0.14, 0x1e293b);
 modem.position.set(-0.68, 0.025, -0.20);
 scene.add(modem);
 
-// 3. Screen canvas texture helper
-function makeLcdTexture(title, count, temp, on) {
+// 3. LCD canvas
+// Susunannya mengikuti screen_ui.rs di HD: count besar di tengah, suhu kiri satu
+// desimal, suhu kanan dibulatkan dengan °C.
+function makeLcd() {
   const cv = document.createElement('canvas');
   cv.width = 256; cv.height = 160;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = on ? '#071a2b' : '#0b0f14';
-  ctx.fillRect(0, 0, 256, 160);
-  if (on) {
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(4, 4, 248, 152);
-    ctx.fillStyle = '#7dd3fc';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText(title, 16, 34);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 42px monospace';
-    ctx.fillText(String(count), 16, 92);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '16px monospace';
-    ctx.fillText(`${temp.toFixed(1)} C`, 16, 134);
-  }
   const tex = new THREE.CanvasTexture(cv);
   // Tanpa ini texture kanvas dibaca sebagai linear, jadi hitam tampak kelabu dan biru jadi pudar.
   tex.colorSpace = THREE.SRGBColorSpace;
-  return { tex, cv, ctx };
+  return { cv, ctx, tex };
+}
+
+// Overlay gelapnya sama dengan HD: AC lepas 248/255, console off 224/255.
+// Isi layar tetap digambar di bawahnya, jadi mati tidak terlihat seperti crash.
+function paintLcd(lcd, view) {
+  const { ctx } = lcd;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#071a2b';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 248, 152);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText(view.title, 18, 28);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 54px monospace';
+  ctx.fillText(String(view.count), 128, 100);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText(view.tempL.toFixed(1), 18, 142);
+  ctx.textAlign = 'right';
+  ctx.fillText(`${Math.round(view.tempR)}°C`, 238, 142);
+  ctx.textAlign = 'left';
+  if (!view.ac) {
+    ctx.fillStyle = 'rgba(0,0,0,0.973)';
+    ctx.fillRect(0, 0, 256, 160);
+  } else if (!view.lit) {
+    ctx.fillStyle = 'rgba(0,0,0,0.878)';
+    ctx.fillRect(0, 0, 256, 160);
+  }
+  lcd.tex.needsUpdate = true;
 }
 
 // 4. Phonebanks (#1 & #2)
@@ -275,7 +297,7 @@ function createPhonebank(x, z, label, on) {
   base.position.y = 0.04;
   g.add(base);
 
-  const lcd = makeLcdTexture(label, on ? 20 : 0, 28.4, on);
+  const lcd = makeLcd();
   const scr = new THREE.Mesh(
     new THREE.PlaneGeometry(0.11, 0.08),
     new THREE.MeshBasicMaterial({ map: lcd.tex })
@@ -402,7 +424,7 @@ rackDoor.position.x = 0.29;
 rackDoorPivot.add(rackDoor);
 rackGroup.add(rackDoorPivot);
 
-const rackLcd = makeLcdTexture('D5', 20, 28.4, true);
+const rackLcd = makeLcd();
 for (let i = 0; i < 5; i++) {
   const y = 0.14 + i * 0.22;
   const tray = box(0.48, 0.14, 0.56, i === 4 ? 0x1e293b : 0x475569);
@@ -437,9 +459,10 @@ scene.add(batHub);
 // 8. Cables (TubeGeometry). Plug LAN PB#1 bisa ditarik, sisanya statis.
 const cableGroup = new THREE.Group();
 scene.add(cableGroup);
-let wired = true;
-let powerOn = true;
-let lanPlugged = true;
+
+// Satu-satunya sumber kebenaran untuk jalur kabel. Status UI, LCD, dan gambar
+// kabel semuanya membaca dari sini, jadi tidak ada flag ganda yang bisa beda.
+const cables = { power: true, lan1: true, lan2: true, rack: true, bat: true };
 
 function makeTube(pts, r) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => (p.isVector3 ? p : new THREE.Vector3(...p))));
@@ -546,7 +569,6 @@ function rebuildCables() {
   }
   staticCables.length = 0;
   buildLanCable();
-  if (!wired) return;
 
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   // Port model menghadap +Z (depan), sedangkan sumber kabel ada di belakang.
@@ -556,14 +578,22 @@ function rebuildCables() {
   const pb2Lan = portWorld(pb2, 'port_lan') || v3(0.34, 0.04, -0.18);
   const inFrontOf = (p) => p.clone().add(v3(0, 0, 0.09));
 
-  addCable([v3(-0.68, 0.025, -0.20), v3(-0.63, 0.010, -0.15), v3(-0.57, 0.006, -0.05),
-            v3(-0.56, 0.012, 0.06), v3(-0.47, 0.024, 0.135), v3(-0.26, 0.033, 0.145),
-            inFrontOf(pb1Pow), pb1Pow], 0xfacc15, 0.005);
-  addCable([v3(0.06, 0.055, -0.40), v3(0.24, 0.014, -0.34), v3(0.46, 0.004, -0.28),
-            v3(0.62, 0.004, -0.12), v3(0.64, 0.012, 0.04), v3(0.56, 0.026, 0.15),
-            v3(0.40, 0.034, 0.155), inFrontOf(pb2Lan), pb2Lan], 0x1e293b, 0.007);
-  addCable([v3(-1.56, 0.02, -0.21), v3(-1.80, 0.02, -0.05), v3(-2.00, 0.10, 0.08)], 0x1e293b, 0.007);
-  addCable([v3(0.10, 0.05, -0.38), v3(0.75, -0.68, -0.65), v3(1.40, -0.50, -0.35)], 0xfacc15, 0.005);
+  if (cables.power) {
+    addCable([v3(-0.68, 0.025, -0.20), v3(-0.63, 0.010, -0.15), v3(-0.57, 0.006, -0.05),
+              v3(-0.56, 0.012, 0.06), v3(-0.47, 0.024, 0.135), v3(-0.26, 0.033, 0.145),
+              inFrontOf(pb1Pow), pb1Pow], 0xfacc15, 0.005);
+  }
+  if (cables.lan2) {
+    addCable([v3(0.06, 0.055, -0.40), v3(0.24, 0.014, -0.34), v3(0.46, 0.004, -0.28),
+              v3(0.62, 0.004, -0.12), v3(0.64, 0.012, 0.04), v3(0.56, 0.026, 0.15),
+              v3(0.40, 0.034, 0.155), inFrontOf(pb2Lan), pb2Lan], 0x1e293b, 0.007);
+  }
+  if (cables.bat) {
+    addCable([v3(-1.56, 0.02, -0.21), v3(-1.80, 0.02, -0.05), v3(-2.00, 0.10, 0.08)], 0x1e293b, 0.007);
+  }
+  if (cables.rack) {
+    addCable([v3(0.10, 0.05, -0.38), v3(0.75, -0.68, -0.65), v3(1.40, -0.50, -0.35)], 0xfacc15, 0.005);
+  }
 }
 rebuildCables();
 
@@ -572,22 +602,104 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let dirty = true;
 
+// --- Sinyal & console state ---
+// Aturannya disalin dari examples/phonebank_commandr.manifest.json dan
+// rack_server.rs: state "on" punya timer temp 1,5 s (random walk), dan
+// signal.lost:ac_in memaksa state balik ke "off". HD menjalankan ini lewat
+// sc-core; Lite memakai versi kecil ini sampai sc-core dikompilasi ke WASM.
+const SIGNAL_TICK_MS = 1500;
+const TEMP_WALK = {
+  temp_l: { step: 0.4, min: 26, max: 31 },
+  temp_r: { step: 1.0, min: 22, max: 27 },
+};
+
+const consoles = {
+  pb1: { unit: 'pb1', title: 'PB#1', lcd: pb1.lcd, on: true, connected: 20, temp_l: 28.4, temp_r: 24 },
+  pb2: { unit: 'pb2', title: 'PB#2', lcd: pb2.lcd, on: false, connected: 0, temp_l: 28.4, temp_r: 24 },
+  rack: { unit: 'rack', title: 'D5', lcd: rackLcd, on: true, connected: 20, temp_l: 28.4, temp_r: 24 },
+};
+
+// PB#2 belum punya kabel AC di scene ini, sama seperti kondisi awal HD
+// (c_ac2 baru terpasang di sumber, ujung ke unit masih menggantung).
+function acUp(unit) {
+  if (unit === 'pb1') return cables.power;
+  if (unit === 'rack') return cables.rack;
+  return false;
+}
+
+const lastAc = { pb1: true, pb2: false, rack: true };
+
+// Cabut AC = signal.lost:ac_in -> state "off". Menyambung lagi tidak
+// menyalakan ulang sendiri; harus tekan Power, sama seperti HD.
+function refreshSignalLoss() {
+  for (const c of Object.values(consoles)) {
+    const ac = acUp(c.unit);
+    if (lastAc[c.unit] && !ac) c.on = false;
+    lastAc[c.unit] = ac;
+  }
+}
+
+function walkTemps(c) {
+  for (const [key, rule] of Object.entries(TEMP_WALK)) {
+    const next = c[key] + (Math.random() * 2 - 1) * rule.step;
+    c[key] = Math.min(rule.max, Math.max(rule.min, next));
+  }
+}
+
+function refreshConsoles() {
+  for (const c of Object.values(consoles)) {
+    const ac = acUp(c.unit);
+    paintLcd(c.lcd, {
+      title: c.title,
+      count: c.connected,
+      tempL: c.temp_l,
+      tempR: c.temp_r,
+      lit: ac && c.on,
+      ac,
+    });
+  }
+}
+
+setInterval(() => {
+  let changed = false;
+  for (const c of Object.values(consoles)) {
+    if (!acUp(c.unit) || !c.on) continue;
+    walkTemps(c);
+    changed = true;
+  }
+  if (changed) syncStatusUi();
+}, SIGNAL_TICK_MS);
+
 function syncStatusUi() {
-  const pb1On = wired && powerOn && lanPlugged;
-  // Kabel LAN yang bisa ditarik hanya milik PB#1; PB#2 punya kabelnya sendiri yang statis.
-  const pb2On = wired && powerOn;
+  const pb1Ac = acUp('pb1');
+  const pb1On = pb1Ac && consoles.pb1.on;
+  const pb2Ac = acUp('pb2');
+  const pb2On = pb2Ac && consoles.pb2.on;
+  const rackOn = acUp('rack') && consoles.rack.on;
+  const phase = (ac, on) => (!ac ? 'NO AC' : on ? 'ON' : 'OFF');
+
   document.getElementById('dot-pb1').className = 'dot ' + (pb1On ? 'ok' : 'off');
   document.getElementById('dot-pb2').className = 'dot ' + (pb2On ? 'ok' : 'off');
-  document.getElementById('dot-rack').className = 'dot ' + (wired && powerOn ? 'ok' : 'off');
-  document.getElementById('dot-bat').className = 'dot ' + (wired && powerOn ? 'ok' : 'off');
-  document.getElementById('rack-cnt').textContent = (wired && powerOn) ? '1/5' : '0/5';
+  document.getElementById('dot-rack').className = 'dot ' + (rackOn ? 'ok' : 'off');
+  document.getElementById('dot-bat').className = 'dot ' + (cables.bat ? 'ok' : 'off');
+  document.getElementById('rack-cnt').textContent = rackOn ? '1/5' : '0/5';
   document.getElementById('cable-summary').textContent =
-    `Kabel Power: ${wired ? 'Terpasang' : 'Dicabut'} | LAN: ${lanPlugged ? 'Terpasang' : 'Dicabut'}`;
+    `Kabel Power: ${cables.power ? 'Terpasang' : 'Dicabut'} | LAN: ${cables.lan1 ? 'Terpasang' : 'Dicabut'}`;
   document.getElementById('detail-lines').innerHTML =
-    `PB#1: ${pb1On ? 'ON' : 'OFF'} | PB#2: ${pb2On ? 'ON' : 'OFF'}<br>` +
-    `Rack: ${wired && powerOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
-    `BatBox: ${wired && powerOn ? 'AC ON' : 'OFF'}`;
-  batLed.material.color.setHex(wired && powerOn ? 0xef4444 : 0x450a0a);
+    `PB#1: ${phase(pb1Ac, consoles.pb1.on)} | Conn: ${consoles.pb1.connected} | Suhu ${consoles.pb1.temp_l.toFixed(1)}/${Math.round(consoles.pb1.temp_r)}°C<br>` +
+    `PB#2: ${phase(pb2Ac, consoles.pb2.on)} | Conn: ${consoles.pb2.connected}<br>` +
+    `LAN PB#1: ${cables.lan1 ? 'Terhubung' : 'Terputus'}<br>` +
+    `Rack: ${rackOn ? '1/5 ON' : '0/5'} (${rackState.open ? 'Pintu Buka' : 'Pintu Tutup'})<br>` +
+    `BatBox: ${cables.bat ? 'AC ON' : 'NO AC'}`;
+
+  batLed.material.color.setHex(cables.bat ? 0xef4444 : 0x450a0a);
+  const powerBtn = document.getElementById('btn-power');
+  powerBtn.disabled = !pb1Ac;
+  powerBtn.title = pb1Ac
+    ? 'Nyalakan atau matikan console PB#1 dan rack'
+    : 'Kabel power tercabut, sambungkan dulu lewat Auto-Wire';
+  powerBtn.classList.toggle('active', pb1On);
+  refreshConsoles();
   dirty = true;
 }
 
@@ -626,7 +738,7 @@ function beginPlugDrag(plug, e) {
   plug.animTo = null;
   plug.t = 0;
   lanCableHot = true; // kabel yang sedang dipegang ditandai, sama seperti tint seleksi di HD
-  lanPlugged = false; // tercabut begitu ditarik, sama seperti disconnect() di HD
+  cables.lan1 = false; // tercabut begitu ditarik, sama seperti disconnect() di HD
   controls.enabled = false; // kalau tidak, kamera ikut berputar saat kabel ditarik
   try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer sudah tidak aktif */ }
   syncStatusUi();
@@ -655,7 +767,7 @@ function endPlugDrag(e) {
     plug.animFrom = plug.t;
     plug.animTo = 1;
     plug.animT = 0;
-    lanPlugged = true;
+    cables.lan1 = true;
   }
   syncStatusUi();
   buildLanCable();
@@ -714,11 +826,28 @@ window.addEventListener('resize', () => {
 document.getElementById('info-toggle').onclick = () => document.getElementById('info-body').classList.toggle('collapsed');
 document.getElementById('status-toggle').onclick = () => document.getElementById('status-body').classList.toggle('collapsed');
 
-document.getElementById('btn-autowire').onclick = () => { wired = true; lanPlugged = true; setAllPlugs(1); rebuildCables(); syncStatusUi(); };
-document.getElementById('btn-unplug').onclick = () => { wired = false; lanPlugged = false; setAllPlugs(0); rebuildCables(); syncStatusUi(); };
-document.getElementById('btn-power').onclick = (e) => {
-  powerOn = !powerOn;
-  e.target.classList.toggle('active', powerOn);
+document.getElementById('btn-autowire').onclick = () => {
+  Object.assign(cables, { power: true, lan1: true, lan2: true, rack: true, bat: true });
+  // perform_auto_wire di HD berakhir dengan world.set_state("pb", "on").
+  consoles.pb1.on = true;
+  consoles.rack.on = true;
+  setAllPlugs(1);
+  rebuildCables();
+  syncStatusUi();
+};
+document.getElementById('btn-unplug').onclick = () => {
+  Object.assign(cables, { power: false, lan1: false, lan2: false, rack: false, bat: false });
+  setAllPlugs(0);
+  refreshSignalLoss(); // signal.lost:ac_in mematikan console yang kehilangan AC
+  rebuildCables();
+  syncStatusUi();
+};
+document.getElementById('btn-power').onclick = () => {
+  if (!acUp('pb1')) return; // transisi power_btn di manifest mensyaratkan ac_in link_up
+  const next = !consoles.pb1.on;
+  // perform_toggle_power di HD menyalakan/mematikan PB#1 dan unit rack sekaligus.
+  consoles.pb1.on = next;
+  consoles.rack.on = next;
   syncStatusUi();
 };
 document.getElementById('btn-hd').onclick = () => {
